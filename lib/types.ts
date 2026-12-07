@@ -14,7 +14,19 @@ export type Profile = {
   display_name: string;
   avatar_url: string | null;
   public_key: JsonWebKey | null;
+  is_hidden: boolean;
   updated_at: string;
+};
+
+export type GodUser = {
+  id: string;
+  email: string;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  is_hidden: boolean;
+  updated_at: string;
+  last_sign_in_at: string | null;
 };
 
 export type KeyMaterial = {
@@ -56,6 +68,9 @@ export type MessageRow = {
   iv: string;
   reply_to_id: string | null;
   reactions: ReactionMap;
+  is_unsent: boolean;
+  unsent_at: string | null;
+  unsent_by: string | null;
   created_at: string;
 };
 

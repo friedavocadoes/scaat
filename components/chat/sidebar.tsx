@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
+  Crown,
   LogOut,
   Search,
   SquarePen,
@@ -45,6 +47,7 @@ export function Sidebar({
     activeId,
     openConversation,
     onlineUserIds,
+    isGodAdmin,
   } = useChat();
   const [search, setSearch] = React.useState("");
 
@@ -81,7 +84,18 @@ export function Sidebar({
           <BrandMark className="size-8 rounded-[10px]" />
           <span className="text-lg font-semibold tracking-tight">Messages</span>
         </div>
-        <DropdownMenu>
+        <div className="flex items-center gap-2">
+          {isGodAdmin ? (
+            <Link
+              href="/admin"
+              title="God Mode"
+              className="flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-400/[0.06] px-2 py-1 text-[10px] font-medium text-amber-200/80 transition-colors hover:bg-amber-400/10"
+            >
+              <Crown className="size-3" />
+              God
+            </Link>
+          ) : null}
+          <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
@@ -118,6 +132,7 @@ export function Sidebar({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        </div>
       </div>
 
       <div className="flex items-center gap-2 px-3 pb-3 pt-1">
@@ -184,8 +199,24 @@ export function Sidebar({
             {filtered.map((conversation) => {
               const title = conversationTitle(conversation, me.id);
               const last = conversation.lastMessage;
+              const showUnread =
+                conversation.unread &&
+                !(last?.is_unsent && !isGodAdmin);
               let preview = messagePreview(last);
-              if (last && last.type !== "system") {
+              if (last?.is_unsent) {
+                if (isGodAdmin) {
+                  const original =
+                    last.payload?.text ??
+                    (last.type === "gif"
+                      ? "GIF"
+                      : last.type === "sticker"
+                        ? "Sticker"
+                        : last.type === "image"
+                          ? "Photo"
+                          : "Unsent message");
+                  preview = `👁️ ${original}`;
+                }
+              } else if (last && last.type !== "system") {
                 if (last.sender_id === me.id) {
                   preview = `You: ${preview}`;
                 } else if (conversation.is_group) {
@@ -233,7 +264,7 @@ export function Sidebar({
                       >
                         {truncate(preview, 48)}
                       </span>
-                      {conversation.unread ? (
+                      {showUnread ? (
                         <span className="size-2 shrink-0 rounded-full bg-[#3797F0]" />
                       ) : null}
                     </span>

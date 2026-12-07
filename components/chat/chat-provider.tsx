@@ -47,8 +47,13 @@ type ChatContextValue = {
   loadOlder: () => Promise<void>;
   send: (input: SendInput) => Promise<boolean>;
   react: (message: ChatMessage, emoji: string) => Promise<void>;
+  unsendMessage: (message: ChatMessage) => Promise<void>;
+  restoreMessage: (message: ChatMessage) => Promise<void>;
+  nukeMessage: (message: ChatMessage) => Promise<void>;
+  isGodAdmin: boolean;
   replyTo: ChatMessage | null;
   setReplyTo: (message: ChatMessage | null) => void;
+  replyFocusToken: number;
   onlineUserIds: Set<string>;
   typingUsers: TypingUser[];
   notifyTyping: () => void;
@@ -119,6 +124,10 @@ export function ChatProvider({
   const [hasMoreMessages, setHasMoreMessages] = React.useState(false);
   const [loadingOlder, setLoadingOlder] = React.useState(false);
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
+  const [replyFocusToken, setReplyFocusToken] = React.useState(0);
+  const [isGodAdmin, setIsGodAdmin] = React.useState(
+    () => me.username.toLowerCase() === "creator",
+  );
   const [onlineUserIds, setOnlineUserIds] = React.useState<Set<string>>(
     () => new Set(),
   );
@@ -191,6 +200,9 @@ export function ChatProvider({
               ...message,
               reactions: row.reactions,
               reply_to_id: row.reply_to_id,
+              is_unsent: row.is_unsent,
+              unsent_at: row.unsent_at,
+              unsent_by: row.unsent_by,
             }
           : message,
       ),
@@ -232,6 +244,23 @@ export function ChatProvider({
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "messages" },
         (payload) => applyMessageUpdate(payload.new as MessageRow),
+      )
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "messages" },
+        (payload) => {
+          const id = (payload.old as { id?: string } | null)?.id;
+          if (!id) return;
+          setMessages((prev) => prev.filter((message) => message.id !== id));
+          setConversations((prev) =>
+            prev.map((conversation) =>
+              conversation.lastMessage?.id === id
+                ? { ...conversation, lastMessage: null }
+                : conversation,
+            ),
+          );
+          scheduleRefresh();
+        },
       )
       .on(
         "postgres_changes",
@@ -536,6 +565,9 @@ export function ChatProvider({
         iv: "",
         reply_to_id: input.replyToId ?? null,
         reactions: {},
+        is_unsent: false,
+        unsent_at: null,
+        unsent_by: null,
         created_at: new Date().toISOString(),
         payload: input.payload,
         pending: true,
@@ -620,6 +652,128 @@ export function ChatProvider({
       }
     },
     [supabase, me.id],
+  );
+
+  const setReplyTarget = React.useCallback((message: ChatMessage | null) => {
+    setReplyTo(message);
+    if (message) setReplyFocusToken((token) => token + 1);
+  }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    void supabase.rpc("is_god_admin").then(({ data, error }) => {
+      if (cancelled) return;
+      if (error) {
+        setIsGodAdmin(false);
+        return;
+      }
+      if (typeof data === "boolean") setIsGodAdmin(data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
+
+  const unsendMessage = React.useCallback(
+    async (message: ChatMessage) => {
+      const stamp = new Date().toISOString();
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === message.id
+            ? {
+                ...m,
+                is_unsent: true,
+                unsent_at: stamp,
+                unsent_by: me.id,
+              }
+            : m,
+        ),
+      );
+      const { error } = await supabase
+        .from("messages")
+        .update({
+          is_unsent: true,
+          unsent_at: stamp,
+          unsent_by: me.id,
+        })
+        .eq("id", message.id);
+      if (error) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === message.id
+              ? {
+                  ...m,
+                  is_unsent: message.is_unsent,
+                  unsent_at: message.unsent_at,
+                  unsent_by: message.unsent_by,
+                }
+              : m,
+          ),
+        );
+        toast.error(error.message);
+        return;
+      }
+      setReplyTo((current) =>
+        current?.id === message.id ? null : current,
+      );
+      void refreshConversations();
+    },
+    [supabase, me.id, refreshConversations],
+  );
+
+  const restoreMessage = React.useCallback(
+    async (message: ChatMessage) => {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === message.id
+            ? { ...m, is_unsent: false, unsent_at: null, unsent_by: null }
+            : m,
+        ),
+      );
+      const { error } = await supabase
+        .from("messages")
+        .update({ is_unsent: false, unsent_at: null, unsent_by: null })
+        .eq("id", message.id);
+      if (error) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === message.id
+              ? {
+                  ...m,
+                  is_unsent: message.is_unsent,
+                  unsent_at: message.unsent_at,
+                  unsent_by: message.unsent_by,
+                }
+              : m,
+          ),
+        );
+        toast.error(error.message);
+        return;
+      }
+      toast.success("Message restored");
+      void refreshConversations();
+    },
+    [supabase, refreshConversations],
+  );
+
+  const nukeMessage = React.useCallback(
+    async (message: ChatMessage) => {
+      const { error } = await supabase
+        .from("messages")
+        .delete()
+        .eq("id", message.id);
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      setMessages((prev) => prev.filter((m) => m.id !== message.id));
+      setReplyTo((current) =>
+        current?.id === message.id ? null : current,
+      );
+      toast.success("Message permanently deleted");
+      void refreshConversations();
+    },
+    [supabase, refreshConversations],
   );
 
   const createDm = React.useCallback(
@@ -820,8 +974,13 @@ export function ChatProvider({
       loadOlder,
       send,
       react,
+      unsendMessage,
+      restoreMessage,
+      nukeMessage,
+      isGodAdmin,
       replyTo,
-      setReplyTo,
+      setReplyTo: setReplyTarget,
+      replyFocusToken,
       onlineUserIds,
       typingUsers,
       notifyTyping,
@@ -850,7 +1009,13 @@ export function ChatProvider({
       loadOlder,
       send,
       react,
+      unsendMessage,
+      restoreMessage,
+      nukeMessage,
+      isGodAdmin,
       replyTo,
+      setReplyTarget,
+      replyFocusToken,
       onlineUserIds,
       typingUsers,
       notifyTyping,

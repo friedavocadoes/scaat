@@ -23,7 +23,7 @@ import type {
 } from "@/lib/types";
 
 export const PROFILE_COLUMNS =
-  "id, username, display_name, avatar_url, public_key, updated_at";
+  "id, username, display_name, avatar_url, public_key, is_hidden, updated_at";
 
 export function assertOk<T>(result: { data: T; error: { message: string } | null }): T {
   if (result.error) throw new Error(result.error.message);
@@ -51,16 +51,20 @@ export async function searchProfiles(
   query: string,
   excludeId: string,
 ): Promise<Profile[]> {
-  const clean = query.replace(/[%,()]/g, "").trim();
+  const clean = query.replace(/[%,()\\]/g, "").trim();
+  const bare = clean.replace(/^@/, "");
   let request = supabase
     .from("profiles")
     .select(PROFILE_COLUMNS)
     .neq("id", excludeId)
     .order("display_name")
     .limit(30);
-  if (clean) {
+  if (!bare) {
+    request = request.eq("is_hidden", false);
+  } else {
+    // Hidden accounts only appear for an exact @username match.
     request = request.or(
-      `username.ilike.%${clean}%,display_name.ilike.%${clean}%`,
+      `and(is_hidden.eq.false,or(username.ilike.%${bare}%,display_name.ilike.%${bare}%)),username.eq.${bare.toLowerCase()}`,
     );
   }
   const { data, error } = await request;
@@ -88,7 +92,9 @@ export async function insertProfile(
 export async function updateProfile(
   supabase: SupabaseClient,
   userId: string,
-  patch: Partial<Pick<Profile, "username" | "display_name" | "avatar_url">>,
+  patch: Partial<
+    Pick<Profile, "username" | "display_name" | "avatar_url" | "is_hidden">
+  >,
 ) {
   const { error } = await supabase
     .from("profiles")

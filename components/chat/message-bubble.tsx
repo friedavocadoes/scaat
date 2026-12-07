@@ -5,14 +5,36 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   Check,
+  Copy,
+  MoreHorizontal,
   Plus,
   Reply,
+  RotateCcw,
   SmilePlus,
+  Trash2,
+  Undo2,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { useChat } from "@/components/chat/chat-provider";
 import { EmojiPicker } from "@/components/chat/emoji-picker";
 import { UserAvatar } from "@/components/user-avatar";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Popover,
   PopoverContent,
@@ -70,7 +92,15 @@ export function MessageBubble({
   highlighted: boolean;
   registerRef: (element: HTMLDivElement | null) => void;
 }) {
-  const { me, react, setReplyTo } = useChat();
+  const {
+    me,
+    react,
+    setReplyTo,
+    isGodAdmin,
+    unsendMessage,
+    restoreMessage,
+    nukeMessage,
+  } = useChat();
   const mine = message.sender_id === me.id;
   const senderMember = conversation.members.find(
     (member) => member.user_id === message.sender_id,
@@ -83,10 +113,14 @@ export function MessageBubble({
   const [reactionOpen, setReactionOpen] = React.useState(false);
   const [pickerOpen, setPickerOpen] = React.useState(false);
   const [heartKey, setHeartKey] = React.useState(0);
+  const [dragging, setDragging] = React.useState(false);
+  const [nukeOpen, setNukeOpen] = React.useState(false);
+  const [moreOpen, setMoreOpen] = React.useState(false);
   const pressTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressStart = React.useRef<{ x: number; y: number } | null>(null);
   const lastTap = React.useRef(0);
+  const dragOccurred = React.useRef(false);
 
   const isSticker = message.type === "sticker";
   const isMedia = message.type === "gif" || message.type === "image";
@@ -116,6 +150,33 @@ export function MessageBubble({
     void react(message, "❤️");
   }, [react, message]);
 
+  const beginReply = React.useCallback(() => {
+    if (message.is_unsent) return;
+    navigator.vibrate?.(8);
+    setReplyTo(message);
+  }, [message, setReplyTo]);
+
+  const copyMessage = React.useCallback(async () => {
+    const text =
+      message.payload?.text ?? message.payload?.mediaUrl ?? "";
+    if (!text) {
+      toast("Nothing to copy.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("Copied");
+    } catch {
+      toast.error("Clipboard unavailable");
+    }
+  }, [message.payload]);
+
+  const unsentByUsername =
+    conversation.members.find((m) => m.user_id === message.unsent_by)?.profile
+      ?.username ??
+    senderMember?.profile?.username ??
+    "unknown";
+
   const onPointerDown = (event: React.PointerEvent) => {
     if (event.pointerType === "mouse") return;
     pressStart.current = { x: event.clientX, y: event.clientY };
@@ -134,6 +195,11 @@ export function MessageBubble({
 
   const onPointerUp = (event: React.PointerEvent) => {
     clearPress();
+    if (dragOccurred.current) {
+      dragOccurred.current = false;
+      lastTap.current = 0;
+      return;
+    }
     if (event.pointerType === "mouse") return;
     const now = Date.now();
     if (now - lastTap.current < 320) {
@@ -172,6 +238,49 @@ export function MessageBubble({
     </button>
   ) : null;
 
+  const moreMenu = (
+    trigger: React.ReactNode,
+    onOpenChange?: (open: boolean) => void,
+  ) => (
+    <DropdownMenu onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent
+        align={mine ? "end" : "start"}
+        side="top"
+        className="w-44"
+      >
+        <DropdownMenuItem onSelect={() => void copyMessage()}>
+          <Copy />
+          Copy
+        </DropdownMenuItem>
+        {mine && !message.is_unsent && !message.pending && !message.failed ? (
+          <DropdownMenuItem onSelect={() => void unsendMessage(message)}>
+            <Undo2 />
+            Unsend
+          </DropdownMenuItem>
+        ) : null}
+        {isGodAdmin && message.is_unsent ? (
+          <DropdownMenuItem onSelect={() => void restoreMessage(message)}>
+            <RotateCcw />
+            Restore
+          </DropdownMenuItem>
+        ) : null}
+        {isGodAdmin ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => setNukeOpen(true)}
+            >
+              <Trash2 />
+              Nuke
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   if (message.type === "system") {
     return (
       <div
@@ -186,11 +295,17 @@ export function MessageBubble({
     );
   }
 
+  if (message.is_unsent && !isGodAdmin) return null;
+
   const content = isSticker ? (
     message.payload?.mediaUrl ? (
       <button
         type="button"
-        className="block max-w-[150px] outline-none"
+        className={cn(
+          "block max-w-[150px] outline-none",
+          message.is_unsent &&
+            "rounded-2xl border border-dashed border-amber-400/30 p-2 opacity-70",
+        )}
         onClick={() => onOpenMedia(message.payload!.mediaUrl!)}
         title="Sticker"
       >
@@ -211,6 +326,8 @@ export function MessageBubble({
       className={cn(
         "overflow-hidden rounded-[18px] p-1",
         mine ? "bg-[#3797F0]/20" : "bg-[#262629]",
+        message.is_unsent &&
+          "border border-dashed border-amber-400/30 opacity-70",
       )}
     >
       <MediaContent message={message} onOpenMedia={onOpenMedia} />
@@ -223,6 +340,8 @@ export function MessageBubble({
           ? "bg-gradient-to-br from-[#3797F0] to-[#6D5EF0] text-white"
           : "bg-[#262629] text-foreground",
         roundedBubble({ mine, isFirstInGroup, isLastInGroup }),
+        message.is_unsent &&
+          "border border-dashed border-amber-400/30 opacity-70",
       )}
     >
       <p className="whitespace-pre-wrap break-words">
@@ -270,14 +389,42 @@ export function MessageBubble({
           </p>
         ) : null}
 
+        {message.is_unsent ? (
+          <div
+            className={cn(
+              "mb-1 flex max-w-full items-center gap-1.5 rounded-full border border-dashed border-amber-400/40 bg-amber-500/[0.08] px-2.5 py-1 text-[10px] text-amber-200/90 backdrop-blur",
+              mine ? "self-end" : "self-start",
+            )}
+          >
+            <span className="truncate">
+              👁️ Unsent by @{unsentByUsername} •{" "}
+              {formatClock(message.unsent_at ?? message.created_at)}
+            </span>
+            {isGodAdmin ? (
+              <button
+                type="button"
+                onClick={() => void restoreMessage(message)}
+                className="shrink-0 rounded-full bg-amber-400/15 px-2 py-0.5 font-medium text-amber-100 transition-colors hover:bg-amber-400/25"
+              >
+                Restore
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
         <motion.div
-          drag={isCoarsePointer ? "x" : false}
-          dragConstraints={{ left: 0, right: 0 }}
-          dragElastic={{ left: 0, right: 0.55 }}
+          drag="x"
+          dragConstraints={{ left: -72, right: 0 }}
+          dragElastic={0.18}
           dragSnapToOrigin
-          onDragStart={clearPress}
+          onDragStart={() => {
+            dragOccurred.current = true;
+            setDragging(true);
+            clearPress();
+          }}
           onDragEnd={(_, info) => {
-            if (info.offset.x > 56) setReplyTo(message);
+            setDragging(false);
+            if (info.offset.x < -44) beginReply();
           }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -291,19 +438,27 @@ export function MessageBubble({
           }}
           onMouseLeave={() => {
             if (hoverTimer.current) clearTimeout(hoverTimer.current);
-            if (!pickerOpen) setReactionOpen(false);
+            if (!pickerOpen && !moreOpen) setReactionOpen(false);
           }}
           onDoubleClick={() => triggerHeart()}
           className={cn(
             "relative w-fit max-w-full touch-pan-y",
+            (dragging || isCoarsePointer) && "select-none",
             highlighted && "animate-message-pulse rounded-2xl",
           )}
         >
           <div
             aria-hidden
-            className="pointer-events-none absolute left-0 top-1/2 -z-10 -translate-y-1/2 text-white/30"
+            className="pointer-events-none absolute right-0 top-1/2 -z-10 flex -translate-y-1/2 items-center justify-center"
           >
-            <Reply className="size-4" />
+            <span
+              className={cn(
+                "flex size-8 items-center justify-center rounded-full bg-white/[0.06] text-white/40 transition-all",
+                dragging && "scale-110 bg-[#3797F0]/20 text-[#7CC0FF]",
+              )}
+            >
+              <Reply className="size-4" />
+            </span>
           </div>
 
           {quote}
@@ -439,6 +594,16 @@ export function MessageBubble({
                       </div>
                     </PopoverContent>
                   </Popover>
+                  {moreMenu(
+                    <button
+                      type="button"
+                      className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground"
+                      aria-label="Message options"
+                    >
+                      <MoreHorizontal className="size-4" />
+                    </button>,
+                    setMoreOpen,
+                  )}
                 </motion.div>
               </>
             ) : null}
@@ -453,20 +618,31 @@ export function MessageBubble({
         >
           <button
             type="button"
-            onClick={() => setReplyTo(message)}
-            className="flex size-7 items-center justify-center rounded-full bg-[#17171A] text-muted-foreground shadow transition-colors hover:text-foreground"
-            aria-label="Reply"
-          >
-            <Reply className="size-3.5" />
-          </button>
-          <button
-            type="button"
             onClick={() => setReactionOpen((open) => !open)}
             className="flex size-7 items-center justify-center rounded-full bg-[#17171A] text-muted-foreground shadow transition-colors hover:text-foreground"
             aria-label="React"
           >
             <SmilePlus className="size-3.5" />
           </button>
+          {!message.is_unsent ? (
+            <button
+              type="button"
+              onClick={beginReply}
+              className="flex size-7 items-center justify-center rounded-full bg-[#17171A] text-muted-foreground shadow transition-colors hover:text-foreground"
+              aria-label="Reply"
+            >
+              <Reply className="size-3.5" />
+            </button>
+          ) : null}
+          {moreMenu(
+            <button
+              type="button"
+              className="flex size-7 items-center justify-center rounded-full bg-[#17171A] text-muted-foreground shadow transition-colors hover:text-foreground"
+              aria-label="More options"
+            >
+              <MoreHorizontal className="size-3.5" />
+            </button>,
+          )}
         </div>
 
         <div
@@ -490,6 +666,38 @@ export function MessageBubble({
             </>
           )}
         </div>
+
+        <Dialog open={nukeOpen} onOpenChange={setNukeOpen}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Nuke this message?</DialogTitle>
+              <DialogDescription>
+                This permanently deletes the ciphertext and reactions from
+                Postgres for everyone. It cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setNukeOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => {
+                  setNukeOpen(false);
+                  void nukeMessage(message);
+                }}
+              >
+                <Trash2 className="size-3.5" />
+                Nuke
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </motion.div>
   );

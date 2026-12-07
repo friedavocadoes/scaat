@@ -22,6 +22,7 @@ import {
   uploadCompressedImage,
 } from "@/lib/chat-api";
 import type { Profile } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const USERNAME_PATTERN = /^[a-z0-9._]{3,30}$/;
 
@@ -39,6 +40,7 @@ export function ProfileDialog({
   const [username, setUsername] = React.useState(me.username);
   const [avatarFile, setAvatarFile] = React.useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = React.useState<string | null>(null);
+  const [isHidden, setIsHidden] = React.useState(me.is_hidden);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -76,6 +78,7 @@ export function ProfileDialog({
         display_name: displayName.trim(),
         username,
         avatar_url: avatarUrl,
+        is_hidden: isHidden,
       });
       const profile = await fetchProfile(supabase, me.id);
       if (profile) onUpdated(profile);
@@ -174,6 +177,34 @@ export function ProfileDialog({
               </span>
             ) : null}
           </label>
+
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-border bg-black/30 p-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium">Hide account from search</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+                When on, nobody sees you in the directory unless they type your
+                exact @username.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isHidden}
+              aria-label="Stealth mode"
+              onClick={() => setIsHidden((value) => !value)}
+              className={cn(
+                "relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors",
+                isHidden ? "bg-[#3797F0]" : "bg-white/10",
+              )}
+            >
+              <span
+                className={cn(
+                  "absolute top-0.5 size-4 rounded-full bg-white transition-transform",
+                  isHidden ? "translate-x-[18px]" : "translate-x-0.5",
+                )}
+              />
+            </button>
+          </div>
         </div>
 
         {error ? (

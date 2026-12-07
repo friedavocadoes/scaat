@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Toaster } from "sonner";
 import { TerminalSquare } from "lucide-react";
 
 import { signOutAction } from "@/app/actions/auth";
@@ -232,17 +231,6 @@ export function AppRoot() {
   return (
     <TooltipProvider delayDuration={250}>
       {content}
-      <Toaster
-        theme="dark"
-        position="top-center"
-        toastOptions={{
-          style: {
-            background: "#141417",
-            border: "1px solid #1f1f23",
-            color: "#f5f5f7",
-          },
-        }}
-      />
     </TooltipProvider>
   );
 }

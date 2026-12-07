@@ -31,7 +31,13 @@ export function MessageList() {
     loadOlder,
     me,
     typingUsers,
+    isGodAdmin,
   } = useChat();
+
+  const visibleMessages = React.useMemo(
+    () => messages.filter((message) => isGodAdmin || !message.is_unsent),
+    [messages, isGodAdmin],
+  );
 
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const nearBottomRef = React.useRef(true);
@@ -63,12 +69,12 @@ export function MessageList() {
   React.useEffect(() => {
     if (loadingMessages) return;
     if (!nearBottomRef.current) return;
-    const delta = messages.length - previousCountRef.current;
-    previousCountRef.current = messages.length;
+    const delta = visibleMessages.length - previousCountRef.current;
+    previousCountRef.current = visibleMessages.length;
     const behavior: ScrollBehavior =
       delta <= 0 || delta > 4 ? "auto" : "smooth";
     scrollToBottom(behavior);
-  }, [messages.length, loadingMessages, typingUsers.length, scrollToBottom]);
+  }, [visibleMessages.length, loadingMessages, typingUsers.length, scrollToBottom]);
 
   const handleScroll = () => {
     const element = scrollRef.current;
@@ -104,18 +110,18 @@ export function MessageList() {
   };
 
   const messagesById = React.useMemo(
-    () => new Map(messages.map((message) => [message.id, message])),
-    [messages],
+    () => new Map(visibleMessages.map((message) => [message.id, message])),
+    [visibleMessages],
   );
 
   const rows = React.useMemo(
     () =>
-      messages.map((message, index) => ({
+      visibleMessages.map((message, index) => ({
         message,
-        isFirstInGroup: !isSameGroup(message, messages[index - 1]),
-        isLastInGroup: !isSameGroup(message, messages[index + 1]),
+        isFirstInGroup: !isSameGroup(message, visibleMessages[index - 1]),
+        isLastInGroup: !isSameGroup(message, visibleMessages[index + 1]),
       })),
-    [messages],
+    [visibleMessages],
   );
 
   const items = React.useMemo(() => {
@@ -126,9 +132,12 @@ export function MessageList() {
           row: (typeof rows)[number];
         }
     > = [];
-    messages.forEach((message, index) => {
+    visibleMessages.forEach((message, index) => {
       const key = dayKey(message.created_at);
-      if (index === 0 || dayKey(messages[index - 1]!.created_at) !== key) {
+      if (
+        index === 0 ||
+        dayKey(visibleMessages[index - 1]!.created_at) !== key
+      ) {
         result.push({
           kind: "day",
           key,
@@ -138,20 +147,21 @@ export function MessageList() {
       result.push({ kind: "message", row: rows[index]! });
     });
     return result;
-  }, [messages, rows]);
+  }, [visibleMessages, rows]);
 
   const lastOwnMessage = React.useMemo(
     () =>
-      [...messages]
+      [...visibleMessages]
         .reverse()
         .find(
           (message) =>
             message.sender_id === me.id &&
             message.type !== "system" &&
+            !message.is_unsent &&
             !message.pending &&
             !message.failed,
         ),
-    [messages, me.id],
+    [visibleMessages, me.id],
   );
 
   const readers = React.useMemo(() => {
@@ -164,7 +174,9 @@ export function MessageList() {
     );
   }, [activeConversation, lastOwnMessage, me.id]);
 
-  const hasDecryptError = messages.some((message) => message.decryptError);
+  const hasDecryptError = visibleMessages.some(
+    (message) => message.decryptError,
+  );
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -193,7 +205,7 @@ export function MessageList() {
                 </div>
               ))}
             </div>
-          ) : messages.length === 0 ? (
+          ) : visibleMessages.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
               <div className="flex size-14 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.03]">
                 <Lock className="size-5 text-white/40" />

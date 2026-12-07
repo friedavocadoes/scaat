@@ -25,6 +25,7 @@ export function Composer() {
     send,
     replyTo,
     setReplyTo,
+    replyFocusToken,
     notifyTyping,
     me,
     supabase,
@@ -37,6 +38,10 @@ export function Composer() {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const locked = !activeConversation?.roomKey;
+
+  React.useEffect(() => {
+    if (replyFocusToken > 0) textareaRef.current?.focus();
+  }, [replyFocusToken]);
 
   React.useEffect(() => {
     const element = textareaRef.current;
@@ -124,7 +129,14 @@ export function Composer() {
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-semibold text-[#7CC0FF]">
               Replying to{" "}
-              {senderDisplayName(activeConversation, replyTo.sender_id)}
+              {(() => {
+                const member = activeConversation.members.find(
+                  (m) => m.user_id === replyTo.sender_id,
+                );
+                if (member?.nickname) return member.nickname;
+                if (member?.profile?.username) return `@${member.profile.username}`;
+                return senderDisplayName(activeConversation, replyTo.sender_id);
+              })()}
             </p>
             <p className="truncate text-[11px] text-muted-foreground">
               {messagePreview(replyTo)}

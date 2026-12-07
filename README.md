@@ -17,6 +17,14 @@ Built to run entirely on free tiers: **Vercel Hobby** + **Supabase Free Tier**.
   (Realtime `postgres_changes` + `presence` + `broadcast`).
 - Replies, double-tap ❤️ reactions, quick reaction pill, full emoji picker,
   reaction badges with who-reacted lists.
+- Instagram-style **swipe-left reply** on touch and desktop, with a quoting
+  banner and jump-to-original.
+- **Unsend** (soft delete) while God Mode `@creator` can still decrypt, restore,
+  or nuke unsent messages.
+- **Stealth accounts**: hide yourself from directory search; exact @username
+  lookup still works.
+- **God Mode** at `/admin` (server- and client-gated): unsent vault, user
+  directory, and invite allowlist management.
 - GIFs and stickers from **KLIPY** (never re-hosted, never Tenor).
 - Image, avatar, group icon, and wallpaper compression to WebP in the browser
   (`browser-image-compression`, 0.2 MB / 1600 px) before upload.
@@ -38,9 +46,13 @@ Shadcn-style UI · Lucide · Framer Motion · Emoji Mart · KLIPY · Vercel.
 
 1. Create a project at [supabase.com](https://supabase.com) (free tier).
 2. Open **SQL Editor**, paste all of
-   [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql), run it.
-   It is idempotent and creates every table, trigger, RLS policy, Realtime
+   [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql), run it,
+   then run
+   [`supabase/migrations/002_admin_stealth_unsend.sql`](supabase/migrations/002_admin_stealth_unsend.sql).
+   Both are idempotent and create every table, trigger, RLS policy, Realtime
    publication entry, and Storage bucket.
+   Migration 002 seeds `desertncamel@gmail.com` in the allowlist so the creator
+   account can sign in immediately.
 3. Seed the allowlist with the Google emails you want to invite:
 
    ```sql
@@ -137,21 +149,27 @@ RLS-checked to the uploader's `auth.uid()` folder.
    `last_read_at`.
 3. **E2EE** — plaintext never leaves the browser. The server stores ciphertext,
    IVs, wrapped room keys, and public keys only.
+4. **Admin & unsend** — unsending is a soft update that keeps ciphertext for God
+   Mode; a trigger only lets the sender unsend and only `@creator` restore or
+   edit unsend metadata. `is_god_admin()` is a `SECURITY DEFINER` check against
+   the creator email/username, and admin RLS policies cover every core table.
+   Hidden accounts remain fully visible to God Mode.
 
 Honest limitations of this design: Supabase sees metadata (who talks to whom,
 timestamps, message sizes), uploaded media files are access-controlled by
 unguessable URLs rather than encrypted content, a 6-digit PIN can be
 brute-forced offline by someone who steals the wrapped key, members keep the
 same room key (no rotation on removal), and a newly added member can read the
-group's earlier history. These are trade-offs of the requested design, not
-accidents.
+group's earlier history. Unsent messages are retained in Postgres for recovery
+until nuked. These are trade-offs of the requested design, not accidents.
 
 ## Layout
 
 ```
 app/                    routes, auth callback, health + media APIs, server action
-components/             auth, onboarding, chat UI, shadcn-style primitives
+app/admin/              server-gated God Mode dashboard
+components/             auth/landing, onboarding, chat, admin, shadcn-style primitives
 lib/                    crypto, IndexedDB, Supabase clients, data access, KLIPY
-supabase/migrations/    database, RLS, Realtime, Storage
+supabase/migrations/    001 base schema · 002 admin/stealth/unsend
 proxy.ts                Supabase SSR session refresh (Next 16 "middleware")
 ```
