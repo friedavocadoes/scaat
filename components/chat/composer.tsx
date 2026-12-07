@@ -15,9 +15,34 @@ import { useChat } from "@/components/chat/chat-provider";
 import { MediaTray, type TrayTab } from "@/components/chat/media-tray";
 import { uploadCompressedImage } from "@/lib/chat-api";
 import { getImageAspectRatio } from "@/lib/media";
-import { senderDisplayName, messagePreview } from "@/lib/chat-utils";
+import { haptics, isIosWebkit } from "@/lib/haptics";
+import { PASTE_IMAGE_EVENT } from "@/lib/paste";
+import { messagePreview, senderDisplayName } from "@/lib/chat-utils";
 import type { MediaItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/lib/use-media-query";
+
+type PendingImage = { file: File; url: string };
+
+function readEditorText(editor: HTMLDivElement | null) {
+  return (editor?.innerText ?? "")
+    .replace(/\u200B/g, "")
+    .replace(/\u00a0/g, " ")
+    .replace(/\n$/, "");
+}
+
+async function fileFromImageSrc(src: string): Promise<File | null> {
+  if (!src.startsWith("data:") && !src.startsWith("blob:")) return null;
+  try {
+    const response = await fetch(src);
+    const blob = await response.blob();
+    if (!blob.type.startsWith("image/")) return null;
+    const extension = blob.type.split("/")[1] || "png";
+    return new File([blob], `ios-sticker.${extension}`, { type: blob.type });
+  } catch {
+    return null;
+  }
+}
 
 export function Composer() {
   const {
@@ -30,58 +55,305 @@ export function Composer() {
     me,
     supabase,
   } = useChat();
-  const [text, setText] = React.useState("");
-  const [tray, setTray] = React.useState<TrayTab | null>(null);
-  const [sending, setSending] = React.useState(false);
-  const [uploading, setUploading] = React.useState(false);
-  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
-
+  const isMobile = useMediaQuery("(max-width: 767px)");
   const locked = !activeConversation?.roomKey;
 
-  React.useEffect(() => {
-    if (replyFocusToken > 0) textareaRef.current?.focus();
-  }, [replyFocusToken]);
+  const [hasText, setHasText] = React.useState(false);
+  const [tray, setTray] = React.useState<TrayTab | null>(null);
+  const [sending, setSending] = React.useState(false);
+  const [pendingImage, setPendingImage] =
+    React.useState<PendingImage | null>(null);
+
+  const editorRef = React.useRef<HTMLDivElement>(null);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const pendingUrlRef = React.useRef<string | null>(null);
+  const sendingRef = React.useRef(false);
+  const sendingStickerRef = React.useRef(false);
+  const aliveRef = React.useRef(true);
+
+  const focusEditor = React.useCallback(() => {
+    editorRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const resizeEditor = React.useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.style.height = "0px";
+    editor.style.height = `${Math.min(editor.scrollHeight, 120)}px`;
+  }, []);
 
   React.useEffect(() => {
-    const element = textareaRef.current;
-    if (!element) return;
-    element.style.height = "0px";
-    element.style.height = `${Math.min(element.scrollHeight, 120)}px`;
-  }, [text]);
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      if (pendingUrlRef.current) URL.revokeObjectURL(pendingUrlRef.current);
+    };
+  }, []);
 
-  const insertEmoji = (emoji: string) => {
-    const element = textareaRef.current;
-    const start = element?.selectionStart ?? text.length;
-    const end = element?.selectionEnd ?? text.length;
-    const next = text.slice(0, start) + emoji + text.slice(end);
-    setText(next);
-    requestAnimationFrame(() => {
-      element?.focus();
-      const position = start + emoji.length;
-      element?.setSelectionRange(position, position);
-    });
+  React.useEffect(() => {
+    if (replyFocusToken > 0) focusEditor();
+  }, [replyFocusToken, focusEditor]);
+
+  const syncHasText = React.useCallback(() => {
+    setHasText(Boolean(readEditorText(editorRef.current).trim()));
+  }, []);
+
+  const insertPlainText = React.useCallback(
+    (text: string) => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      editor.focus({ preventScroll: true });
+      const selection = window.getSelection();
+      if (
+        !selection ||
+        selection.rangeCount === 0 ||
+        !editor.contains(selection.anchorNode)
+      ) {
+        editor.append(document.createTextNode(text));
+      } else {
+        const range = selection.getRangeAt(0);
+        range.deleteContents();
+        const node = document.createTextNode(text);
+        range.insertNode(node);
+        range.setStartAfter(node);
+        range.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      syncHasText();
+      resizeEditor();
+    },
+    [resizeEditor, syncHasText],
+  );
+
+  const discardPendingImage = React.useCallback(() => {
+    if (pendingUrlRef.current) URL.revokeObjectURL(pendingUrlRef.current);
+    pendingUrlRef.current = null;
+    setPendingImage(null);
+  }, []);
+
+  const stageImage = React.useCallback(
+    (file: File) => {
+      if (!file.type.startsWith("image/")) return;
+      if (pendingUrlRef.current) URL.revokeObjectURL(pendingUrlRef.current);
+      const url = URL.createObjectURL(file);
+      pendingUrlRef.current = url;
+      setPendingImage({ file, url });
+      focusEditor();
+    },
+    [focusEditor],
+  );
+
+  const sendStickerFile = React.useCallback(
+    async (file: File) => {
+      if (!activeConversation || sendingStickerRef.current) return;
+      if (!file.type.startsWith("image/")) return;
+      sendingStickerRef.current = true;
+      focusEditor();
+      haptics.light();
+      const conversationId = activeConversation.id;
+      try {
+        const aspect = await getImageAspectRatio(file);
+        const path = `${me.id}/${conversationId}/sticker-${crypto.randomUUID()}.webp`;
+        const url = await uploadCompressedImage(
+          supabase,
+          "chat-media",
+          path,
+          file,
+          { maxSizeMB: 0.15, maxWidthOrHeight: 512 },
+        );
+        if (!aliveRef.current) return;
+        await send({
+          type: "sticker",
+          payload: { mediaUrl: url, mediaAspectRatio: aspect },
+          replyToId: replyTo?.id ?? null,
+        });
+      } catch (cause) {
+        toast.error(
+          cause instanceof Error
+            ? cause.message
+            : "Could not send that sticker.",
+        );
+      } finally {
+        sendingStickerRef.current = false;
+        focusEditor();
+      }
+    },
+    [activeConversation, focusEditor, me.id, supabase, send, replyTo],
+  );
+
+  React.useEffect(() => {
+    const handler = (event: Event) => {
+      if (locked) return;
+      const file = (event as CustomEvent<File>).detail;
+      if (!file) return;
+      if (isIosWebkit()) void sendStickerFile(file);
+      else stageImage(file);
+    };
+    window.addEventListener(PASTE_IMAGE_EVENT, handler);
+    return () => window.removeEventListener(PASTE_IMAGE_EVENT, handler);
+  }, [sendStickerFile, stageImage, locked]);
+
+  const handleSend = React.useCallback(async () => {
+    if (sendingRef.current || !activeConversation) return;
+    // Synchronous focus, inside the tap/click stack, keeps the mobile keyboard.
+    focusEditor();
+    haptics.light();
+
+    const text = readEditorText(editorRef.current).trim();
+    const image = pendingImage;
+    if (!text && !image) return;
+
+    sendingRef.current = true;
+    setSending(true);
+
+    // Optimistic clear: never disable the editor while sending.
+    const editor = editorRef.current;
+    if (editor) editor.textContent = "";
+    setHasText(false);
+    resizeEditor();
+    if (image) {
+      if (pendingUrlRef.current) URL.revokeObjectURL(pendingUrlRef.current);
+      pendingUrlRef.current = null;
+      setPendingImage(null);
+    }
+
+    let ok = false;
+    try {
+      if (image) {
+        const aspect = await getImageAspectRatio(image.file);
+        const path = `${me.id}/${activeConversation.id}/${crypto.randomUUID()}.webp`;
+        const url = await uploadCompressedImage(
+          supabase,
+          "chat-media",
+          path,
+          image.file,
+          { maxSizeMB: 0.4, maxWidthOrHeight: 1600 },
+        );
+        if (!aliveRef.current) return;
+        ok = await send({
+          type: "image",
+          payload: {
+            mediaUrl: url,
+            mediaAspectRatio: aspect,
+            text: text || undefined,
+          },
+          replyToId: replyTo?.id ?? null,
+        });
+      } else {
+        ok = await send({
+          type: "text",
+          payload: { text },
+          replyToId: replyTo?.id ?? null,
+        });
+      }
+      if (ok) setTray(null);
+    } catch (cause) {
+      toast.error(
+        cause instanceof Error ? cause.message : "Message failed to send.",
+      );
+    } finally {
+      if (!ok && aliveRef.current) {
+        if (text) insertPlainText(text);
+        if (image) stageImage(image.file);
+      }
+      sendingRef.current = false;
+      setSending(false);
+      focusEditor();
+    }
+  }, [
+    activeConversation,
+    focusEditor,
+    insertPlainText,
+    me.id,
+    pendingImage,
+    replyTo,
+    resizeEditor,
+    send,
+    stageImage,
+    supabase,
+  ]);
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    if (event.nativeEvent.isComposing) return;
+    if (isMobile) return;
+    event.preventDefault();
+    void handleSend();
   };
 
-  const sendText = async () => {
-    const value = text.trim();
-    if (!value || sending || locked) return;
-    setSending(true);
-    const ok = await send({
-      type: "text",
-      payload: { text: value },
-      replyToId: replyTo?.id ?? null,
-    });
-    setSending(false);
-    if (ok) {
-      setText("");
-      setTray(null);
+  const handleInput = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    if (editor.querySelector("img")) {
+      const images = Array.from(editor.querySelectorAll("img"));
+      const sources = images.map((image) => image.getAttribute("src") ?? "");
+      images.forEach((image) => image.remove());
+      resizeEditor();
+      focusEditor();
+      sources.forEach((src) => {
+        void (async () => {
+          const file = await fileFromImageSrc(src);
+          if (file) await sendStickerFile(file);
+        })();
+      });
+    }
+    syncHasText();
+    resizeEditor();
+    if (readEditorText(editor).trim()) notifyTyping();
+  };
+
+  const handleBeforeInput = (event: React.FormEvent<HTMLDivElement>) => {
+    const native = event.nativeEvent as InputEvent;
+    const files = Array.from(native.dataTransfer?.files ?? []);
+    const image = files.find((file) => file.type.startsWith("image/"));
+    if (!image) return;
+    event.preventDefault();
+    if (isIosWebkit()) void sendStickerFile(image);
+    else stageImage(image);
+  };
+
+  const handlePaste = (event: React.ClipboardEvent<HTMLDivElement>) => {
+    const items = Array.from(event.clipboardData?.items ?? []);
+    const imageItem = items.find((item) => item.type.startsWith("image/"));
+    const clipboardFiles = Array.from(event.clipboardData?.files ?? []);
+    const imageFile =
+      imageItem?.getAsFile() ??
+      clipboardFiles.find((file) => file.type.startsWith("image/"));
+    if (imageFile) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (isIosWebkit()) void sendStickerFile(imageFile);
+      else stageImage(imageFile);
+      return;
+    }
+    const text = event.clipboardData?.getData("text/plain");
+    if (text) {
+      event.preventDefault();
+      event.stopPropagation();
+      insertPlainText(text);
+      return;
+    }
+    const html = event.clipboardData?.getData("text/html");
+    if (html) {
+      event.preventDefault();
+      event.stopPropagation();
+      const fallback =
+        new DOMParser().parseFromString(html, "text/html").body.textContent ??
+        "";
+      if (fallback) insertPlainText(fallback);
     }
   };
 
+  const insertEmoji = (emoji: string) => {
+    insertPlainText(emoji);
+    focusEditor();
+  };
+
   const sendMedia = async (type: "gif" | "sticker", item: MediaItem) => {
-    if (sending || locked) return;
-    setSending(true);
+    if (!activeConversation || locked) return;
+    focusEditor();
+    haptics.light();
     const ok = await send({
       type,
       payload: {
@@ -90,37 +362,12 @@ export function Composer() {
       },
       replyToId: replyTo?.id ?? null,
     });
-    setSending(false);
     if (ok) setTray(null);
   };
 
-  const handleImage = async (file: File) => {
-    if (!activeConversation || uploading || locked) return;
-    setUploading(true);
-    try {
-      const aspect = await getImageAspectRatio(file);
-      const path = `${me.id}/${activeConversation.id}/${crypto.randomUUID()}.webp`;
-      const url = await uploadCompressedImage(
-        supabase,
-        "chat-media",
-        path,
-        file,
-      );
-      await send({
-        type: "image",
-        payload: { mediaUrl: url, mediaAspectRatio: aspect },
-        replyToId: replyTo?.id ?? null,
-      });
-    } catch (cause) {
-      toast.error(
-        cause instanceof Error ? cause.message : "Could not upload that image.",
-      );
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const canSend = text.trim().length > 0 && !sending && !locked;
+  const canSend = (hasText || Boolean(pendingImage)) && !locked;
+  const attachmentLabel =
+    pendingImage?.file.type.split("/")[1]?.toUpperCase() ?? "IMAGE";
 
   return (
     <div className="border-t border-border bg-black/85 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl sm:px-3 sm:pb-3">
@@ -173,14 +420,48 @@ export function Composer() {
         ) : null}
       </AnimatePresence>
 
+      {pendingImage ? (
+        <div className="mx-auto mb-2 flex max-w-3xl items-center gap-2.5 rounded-xl border border-border bg-white/[0.03] p-2">
+          <div className="relative shrink-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={pendingImage.url}
+              alt="Pasted attachment"
+              className="size-12 rounded-lg object-cover"
+            />
+            <span className="absolute bottom-0.5 right-0.5 rounded bg-black/75 px-1 py-px text-[8px] font-semibold text-white">
+              {attachmentLabel}
+            </span>
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[11px] font-medium">
+              {pendingImage.file.name || "Pasted image"}
+            </p>
+            <p className="text-[10px] text-muted-foreground">
+              {attachmentLabel} · {(pendingImage.file.size / 1024).toFixed(0)} KB
+              · press send
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={discardPendingImage}
+            className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+            aria-label="Discard attachment"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      ) : null}
+
       <div className="mx-auto flex max-w-3xl items-end gap-1 rounded-[26px] border border-border bg-[#121215] px-1.5 py-1.5 transition-colors focus-within:border-white/15">
         <button
           type="button"
           onClick={() =>
             setTray((current) => (current === "emoji" ? null : "emoji"))
           }
+          disabled={locked}
           className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground",
+            "flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50",
             tray === "emoji" && "bg-white/[0.06] text-foreground",
           )}
           aria-label="Emoji"
@@ -188,51 +469,42 @@ export function Composer() {
           <Smile className="size-5" />
         </button>
 
-        <textarea
-          ref={textareaRef}
-          rows={1}
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value);
-            notifyTyping();
-          }}
-          onKeyDown={(event) => {
-            if (
-              event.key === "Enter" &&
-              !event.shiftKey &&
-              !event.nativeEvent.isComposing
-            ) {
-              event.preventDefault();
-              void sendText();
-            }
-          }}
-          placeholder={
+        <div
+          ref={editorRef}
+          contentEditable={!locked}
+          suppressContentEditableWarning
+          role="textbox"
+          aria-multiline="true"
+          aria-label="Message"
+          data-placeholder={
             locked ? "Encryption key unavailable on this device" : "Message…"
           }
-          disabled={locked}
-          className="max-h-[120px] min-h-9 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] text-foreground outline-none placeholder:text-muted-foreground/70 disabled:cursor-not-allowed"
-          aria-label="Message"
+          data-empty={!hasText}
+          onInput={handleInput}
+          onBeforeInput={handleBeforeInput}
+          onPaste={handlePaste}
+          onKeyDown={handleKeyDown}
+          className={cn(
+            "composer-editor max-h-[120px] min-h-9 flex-1 overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-1 py-2 text-[15px] leading-relaxed text-foreground outline-none scrollbar-none",
+            locked && "cursor-not-allowed opacity-60",
+          )}
         />
 
-        {uploading ? (
-          <span className="flex size-9 shrink-0 items-center justify-center text-muted-foreground">
+        {sending ? (
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
           </span>
-        ) : null}
-
-        {canSend ? (
+        ) : canSend ? (
           <button
             type="button"
-            onClick={() => void sendText()}
-            disabled={sending}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#3797F0] to-[#7C3AED] text-white transition-transform hover:scale-105 disabled:opacity-60"
+            onPointerDown={(event) => event.preventDefault()}
+            onPointerUp={() => void handleSend()}
+            onTouchStart={(event) => event.preventDefault()}
+            onClick={() => void handleSend()}
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#3797F0] to-[#7C3AED] text-white transition-transform hover:scale-105"
             aria-label="Send message"
           >
-            {sending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <SendHorizontal className="size-4" />
-            )}
+            <SendHorizontal className="size-4" />
           </button>
         ) : (
           <>
@@ -241,8 +513,9 @@ export function Composer() {
               onClick={() =>
                 setTray((current) => (current === "gif" ? null : "gif"))
               }
+              disabled={locked}
               className={cn(
-                "flex size-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-wide text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground",
+                "flex size-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-wide text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50",
                 tray === "gif" && "bg-white/[0.06] text-foreground",
               )}
               aria-label="GIFs and stickers"
@@ -252,7 +525,7 @@ export function Composer() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              disabled={uploading || locked}
+              disabled={locked}
               className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50"
               aria-label="Send a photo"
             >
@@ -268,7 +541,7 @@ export function Composer() {
           className="hidden"
           onChange={(event) => {
             const file = event.target.files?.[0];
-            if (file) void handleImage(file);
+            if (file) stageImage(file);
             event.target.value = "";
           }}
         />

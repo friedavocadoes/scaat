@@ -13,6 +13,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { getWallpaperBackground } from "@/lib/wallpapers";
+import { PASTE_IMAGE_EVENT } from "@/lib/paste";
 import {
   conversationTitle,
   conversationUsernames,
@@ -49,7 +50,24 @@ export function ChatView({
       : "Offline";
 
   return (
-    <section className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
+    <section
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden"
+      onPaste={(event) => {
+        if (event.defaultPrevented) return;
+        const items = Array.from(event.clipboardData?.items ?? []);
+        const imageItem = items.find((item) => item.type.startsWith("image/"));
+        const file =
+          imageItem?.getAsFile() ??
+          Array.from(event.clipboardData?.files ?? []).find((entry) =>
+            entry.type.startsWith("image/"),
+          );
+        if (!file) return;
+        event.preventDefault();
+        window.dispatchEvent(
+          new CustomEvent(PASTE_IMAGE_EVENT, { detail: file }),
+        );
+      }}
+    >
       <div
         aria-hidden
         className="absolute inset-0"

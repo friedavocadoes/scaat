@@ -48,6 +48,7 @@ import {
 import type { ChatMessage, ConversationSummary } from "@/lib/types";
 import { cn, formatClock } from "@/lib/utils";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { haptics } from "@/lib/haptics";
 
 const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "😡", "👍"];
 
@@ -121,6 +122,7 @@ export function MessageBubble({
   const pressStart = React.useRef<{ x: number; y: number } | null>(null);
   const lastTap = React.useRef(0);
   const dragOccurred = React.useRef(false);
+  const replyThresholdFired = React.useRef(false);
 
   const isSticker = message.type === "sticker";
   const isMedia = message.type === "gif" || message.type === "image";
@@ -146,13 +148,13 @@ export function MessageBubble({
   }, []);
 
   const triggerHeart = React.useCallback(() => {
+    haptics.success();
     setHeartKey((key) => key + 1);
     void react(message, "❤️");
   }, [react, message]);
 
   const beginReply = React.useCallback(() => {
     if (message.is_unsent) return;
-    navigator.vibrate?.(8);
     setReplyTo(message);
   }, [message, setReplyTo]);
 
@@ -181,8 +183,8 @@ export function MessageBubble({
     if (event.pointerType === "mouse") return;
     pressStart.current = { x: event.clientX, y: event.clientY };
     pressTimer.current = setTimeout(() => {
+      haptics.medium();
       setReactionOpen(true);
-      navigator.vibrate?.(8);
     }, 450);
   };
 
@@ -331,6 +333,11 @@ export function MessageBubble({
       )}
     >
       <MediaContent message={message} onOpenMedia={onOpenMedia} />
+      {message.payload?.text ? (
+        <p className="max-w-[min(260px,58vw)] break-words px-2 pb-1 pt-1.5 text-xs leading-relaxed text-white/75">
+          {message.payload.text}
+        </p>
+      ) : null}
     </div>
   ) : (
     <div
@@ -419,8 +426,15 @@ export function MessageBubble({
           dragSnapToOrigin
           onDragStart={() => {
             dragOccurred.current = true;
+            replyThresholdFired.current = false;
             setDragging(true);
             clearPress();
+          }}
+          onDrag={(_, info) => {
+            if (!replyThresholdFired.current && info.offset.x < -44) {
+              replyThresholdFired.current = true;
+              haptics.medium();
+            }
           }}
           onDragEnd={(_, info) => {
             setDragging(false);

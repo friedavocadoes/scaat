@@ -8,6 +8,7 @@ import { ChatProvider, useChat } from "@/components/chat/chat-provider";
 import { ChatView } from "@/components/chat/chat-view";
 import { DetailsDrawer } from "@/components/chat/details-drawer";
 import { NewChatDialog } from "@/components/chat/new-chat-dialog";
+import { NotificationBanner } from "@/components/chat/notification-banner";
 import { ProfileDialog } from "@/components/chat/profile-dialog";
 import { Sidebar } from "@/components/chat/sidebar";
 import { Button } from "@/components/ui/button";
@@ -101,7 +102,11 @@ function ChatShellInner({
             className="flex h-full w-full min-w-0"
           >
             <ChatView
-              onOpenDetails={() => setDetailsFor(activeId)}
+              onOpenDetails={() =>
+                setDetailsFor((current) =>
+                  current === activeId ? null : activeId,
+                )
+              }
               onBack={handleBack}
             />
           </motion.div>
@@ -126,6 +131,7 @@ function ChatShellInner({
         onOpenChange={setProfileOpen}
         onUpdated={onProfileUpdated}
       />
+      <NotificationBanner />
     </div>
   );
 }

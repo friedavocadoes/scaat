@@ -20,10 +20,12 @@ import {
   updateConversation,
 } from "@/lib/chat-api";
 import { unwrapRoomKey } from "@/lib/crypto";
+import { haptics } from "@/lib/haptics";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
   ChatMessage,
   ConversationSummary,
+  InAppNotification,
   MessageRow,
   Profile,
   ReactionMap,
@@ -57,6 +59,8 @@ type ChatContextValue = {
   replyFocusToken: number;
   onlineUserIds: Set<string>;
   typingUsers: TypingUser[];
+  notification: InAppNotification | null;
+  dismissNotification: () => void;
   notifyTyping: () => void;
   refreshConversations: () => Promise<void>;
   createDm: (profile: Profile) => Promise<string>;
@@ -134,6 +138,8 @@ export function ChatProvider({
     () => new Set(),
   );
   const [typingMap, setTypingMap] = React.useState<Record<string, number>>({});
+  const [notification, setNotification] =
+    React.useState<InAppNotification | null>(null);
 
   const conversationsRef = React.useRef(conversations);
   const messagesRef = React.useRef(messages);
@@ -235,12 +241,63 @@ export function ChatProvider({
       }, 450);
     };
 
+    const handleIncomingMessage = async (row: MessageRow) => {
+      if (row.sender_id === me.id || row.is_unsent) return;
+      if (
+        row.conversation_id === activeIdRef.current &&
+        document.visibilityState === "visible"
+      ) {
+        return;
+      }
+      const conversation = conversationsRef.current.find(
+        (c) => c.id === row.conversation_id,
+      );
+      if (!conversation) return;
+      const sender = conversation.members.find(
+        (member) => member.user_id === row.sender_id,
+      );
+      const decrypted = await decryptMessageRow(row, conversation.roomKey);
+      if (!mountedRef.current) return;
+
+      let preview = "sent a message";
+      if (decrypted.payload) {
+        if (row.type === "gif") preview = "sent a GIF";
+        else if (row.type === "sticker") preview = "sent a sticker";
+        else if (row.type === "image") preview = "sent a photo";
+        else if (row.type === "system")
+          preview = decrypted.payload.systemText ?? "updated the chat";
+        else preview = decrypted.payload.text?.trim().slice(0, 90) || "sent a message";
+      }
+
+      setNotification({
+        id: row.id,
+        conversationId: row.conversation_id,
+        senderName:
+          sender?.nickname || sender?.profile?.display_name || "Someone",
+        senderAvatar: sender?.profile?.avatar_url ?? null,
+        groupName: conversation.is_group
+          ? conversation.group_name ?? "Group chat"
+          : null,
+        preview,
+        createdAt: row.created_at,
+      });
+      haptics.notification();
+    };
+
     const channel = supabase
       .channel(`inbox:${me.id}`)
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages" },
-        scheduleRefresh,
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: "is_unsent=eq.false",
+        },
+        (payload) => {
+          scheduleRefresh();
+          void handleIncomingMessage(payload.new as MessageRow);
+        },
       )
       .on(
         "postgres_changes",
@@ -355,6 +412,10 @@ export function ChatProvider({
       payload: { conversationId, userId: me.id },
     });
   }, [me.id]);
+
+  const dismissNotification = React.useCallback(() => {
+    setNotification(null);
+  }, []);
 
   const markReadNow = React.useCallback(async () => {
     const conversationId = activeIdRef.current;
@@ -999,6 +1060,8 @@ export function ChatProvider({
       replyFocusToken,
       onlineUserIds,
       typingUsers,
+      notification,
+      dismissNotification,
       notifyTyping,
       refreshConversations,
       createDm,
@@ -1035,6 +1098,8 @@ export function ChatProvider({
       replyFocusToken,
       onlineUserIds,
       typingUsers,
+      notification,
+      dismissNotification,
       notifyTyping,
       refreshConversations,
       createDm,

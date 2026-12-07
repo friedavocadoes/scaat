@@ -1,15 +1,22 @@
 import imageCompression from "browser-image-compression";
 
+export type CompressOptions = {
+  maxSizeMB?: number;
+  maxWidthOrHeight?: number;
+};
+
 /**
  * Compresses user media to WebP before it ever reaches Supabase Storage.
- * 0.2 MB / 1600 px keeps the free 1 GB bucket comfortable for a long time.
+ * Defaults (0.2 MB / 1600 px) keep the free 1 GB bucket comfortable; pasted
+ * screenshots use 0.4 MB and iOS stickers use 0.15 MB / 512 px.
  */
 export async function compressImage(
   file: File,
-  maxWidthOrHeight = 1600,
+  options: CompressOptions = {},
 ): Promise<File> {
+  const { maxSizeMB = 0.2, maxWidthOrHeight = 1600 } = options;
   const compressed = await imageCompression(file, {
-    maxSizeMB: 0.2,
+    maxSizeMB,
     maxWidthOrHeight,
     useWebWorker: true,
     fileType: "image/webp",

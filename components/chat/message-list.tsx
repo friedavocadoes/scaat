@@ -49,6 +49,20 @@ export function MessageList() {
   const [showJump, setShowJump] = React.useState(false);
   const [highlightedId, setHighlightedId] = React.useState<string | null>(null);
   const [lightbox, setLightbox] = React.useState<string | null>(null);
+  const autoRetriedRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!loadingMessages) {
+      autoRetriedRef.current = false;
+      return;
+    }
+    if (autoRetriedRef.current) return;
+    const timer = setTimeout(() => {
+      autoRetriedRef.current = true;
+      reloadActiveMessages();
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [loadingMessages, reloadActiveMessages]);
 
   const conversationId = activeConversation?.id ?? null;
 

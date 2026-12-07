@@ -602,9 +602,9 @@ export async function uploadCompressedImage(
   bucket: "avatars" | "chat-wallpapers" | "chat-media",
   path: string,
   file: File,
-  maxWidthOrHeight = 1600,
+  options?: { maxSizeMB?: number; maxWidthOrHeight?: number },
 ): Promise<string> {
-  const compressed = await compressImage(file, maxWidthOrHeight);
+  const compressed = await compressImage(file, options);
   const { error } = await supabase.storage.from(bucket).upload(path, compressed, {
     contentType: compressed.type,
     cacheControl: "31536000",

@@ -125,3 +125,13 @@ export type MediaItem = {
   title: string;
   kind: "gif" | "sticker";
 };
+
+export type InAppNotification = {
+  id: string;
+  conversationId: string;
+  senderName: string;
+  senderAvatar: string | null;
+  groupName: string | null;
+  preview: string;
+  createdAt: string;
+};
