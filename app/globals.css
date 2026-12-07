@@ -201,7 +201,8 @@ a {
     /* iOS zooms the page when focusing a control below 16px. */
     input:not([type="checkbox"]):not([type="radio"]),
     textarea,
-    select {
+    select,
+    [contenteditable="true"] {
       font-size: 16px !important;
     }
   }

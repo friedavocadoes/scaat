@@ -82,6 +82,30 @@ export function Composer() {
     editor.style.height = `${Math.min(editor.scrollHeight, 120)}px`;
   }, []);
 
+  /**
+   * Clears the editor without letting iOS drop the keyboard. Keeping an
+   * invisible caret anchor (ZWSP) means the editable is never truly empty,
+   * and the caret is placed after it immediately.
+   */
+  const clearEditor = React.useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus({ preventScroll: true });
+    editor.textContent = "\u200B";
+    const selection = window.getSelection();
+    const anchor = editor.firstChild;
+    if (selection && anchor) {
+      const range = document.createRange();
+      range.setStart(anchor, 1);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    setHasText(false);
+    resizeEditor();
+    editor.focus({ preventScroll: true });
+  }, [resizeEditor]);
+
   React.useEffect(() => {
     aliveRef.current = true;
     return () => {
@@ -208,10 +232,7 @@ export function Composer() {
     setSending(true);
 
     // Optimistic clear: never disable the editor while sending.
-    const editor = editorRef.current;
-    if (editor) editor.textContent = "";
-    setHasText(false);
-    resizeEditor();
+    clearEditor();
     if (image) {
       if (pendingUrlRef.current) URL.revokeObjectURL(pendingUrlRef.current);
       pendingUrlRef.current = null;
@@ -263,12 +284,12 @@ export function Composer() {
     }
   }, [
     activeConversation,
+    clearEditor,
     focusEditor,
     insertPlainText,
     me.id,
     pendingImage,
     replyTo,
-    resizeEditor,
     send,
     stageImage,
     supabase,
@@ -497,8 +518,12 @@ export function Composer() {
         ) : canSend ? (
           <button
             type="button"
-            onPointerDown={(event) => event.preventDefault()}
-            onPointerUp={() => void handleSend()}
+            tabIndex={-1}
+            onPointerDown={(event) => {
+              event.preventDefault();
+              void handleSend();
+            }}
+            onMouseDown={(event) => event.preventDefault()}
             onTouchStart={(event) => event.preventDefault()}
             onClick={() => void handleSend()}
             className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#3797F0] to-[#7C3AED] text-white transition-transform hover:scale-105"
