@@ -11,7 +11,7 @@ import {
   Lock,
 } from "lucide-react";
 
-import { BrandMark } from "@/components/brand";
+import { ScaatLogo } from "@/components/ScaatLogo";
 import { ConversationAvatar } from "@/components/chat/conversation-avatar";
 import { useChat } from "@/components/chat/chat-provider";
 import { UserAvatar } from "@/components/user-avatar";
@@ -81,7 +81,7 @@ export function Sidebar({
     <div className="flex h-full min-h-0 w-full flex-col bg-black">
       <div className="flex items-center justify-between px-4 pb-2 pt-4">
         <div className="flex items-center gap-2.5">
-          <BrandMark className="size-8 rounded-[10px]" />
+          <ScaatLogo size="sm" />
           <span className="text-lg font-semibold tracking-tight">Messages</span>
         </div>
         <div className="flex items-center gap-2">
