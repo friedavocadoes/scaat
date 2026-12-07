@@ -26,6 +26,7 @@ export function MessageList() {
     activeConversation,
     messages,
     loadingMessages,
+    reloadActiveMessages,
     hasMoreMessages,
     loadingOlder,
     loadOlder,
@@ -183,7 +184,7 @@ export function MessageList() {
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto overscroll-contain scrollbar-thin"
+        className="flex-1 overflow-x-hidden overflow-y-auto overscroll-contain scrollbar-thin"
       >
         <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-end py-3">
           {loadingMessages ? (
@@ -204,6 +205,15 @@ export function MessageList() {
                   />
                 </div>
               ))}
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={reloadActiveMessages}
+                  className="rounded-full border border-border bg-black/30 px-3 py-1.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  Taking a while? Retry
+                </button>
+              </div>
             </div>
           ) : visibleMessages.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center">

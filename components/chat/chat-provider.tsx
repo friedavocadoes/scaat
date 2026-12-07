@@ -42,6 +42,7 @@ type ChatContextValue = {
   openConversation: (id: string | null) => void;
   messages: ChatMessage[];
   loadingMessages: boolean;
+  reloadActiveMessages: () => void;
   hasMoreMessages: boolean;
   loadingOlder: boolean;
   loadOlder: () => Promise<void>;
@@ -121,6 +122,7 @@ export function ChatProvider({
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = React.useState(false);
+  const [messageReloadNonce, setMessageReloadNonce] = React.useState(0);
   const [hasMoreMessages, setHasMoreMessages] = React.useState(false);
   const [loadingOlder, setLoadingOlder] = React.useState(false);
   const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
@@ -491,9 +493,14 @@ export function ChatProvider({
     privateKey,
     applyMessageUpdate,
     markReadNow,
+    messageReloadNonce,
   ]);
 
   const openConversation = React.useCallback((id: string | null) => {
+    // Clicking the already-open chat must not wipe the loaded messages:
+    // activeId would not change, so the load effect would never re-run.
+    if (id === activeIdRef.current) return;
+    activeIdRef.current = id;
     setActiveId(id);
     setReplyTo(null);
     setMessages([]);
@@ -504,6 +511,13 @@ export function ChatProvider({
     setTypingMap({});
     typingTimeoutsRef.current.forEach(clearTimeout);
     typingTimeoutsRef.current.clear();
+  }, []);
+
+  const reloadActiveMessages = React.useCallback(() => {
+    if (!activeIdRef.current) return;
+    setMessages([]);
+    setLoadingMessages(true);
+    setMessageReloadNonce((nonce) => nonce + 1);
   }, []);
 
   const loadingOlderRef = React.useRef(false);
@@ -933,6 +947,7 @@ export function ChatProvider({
 
     setConversations((prev) => prev.filter((c) => c.id !== conversationId));
     setActiveId(null);
+    activeIdRef.current = null;
     setMessages([]);
   }, [supabase, me.id]);
 
@@ -969,6 +984,7 @@ export function ChatProvider({
       openConversation,
       messages,
       loadingMessages,
+      reloadActiveMessages,
       hasMoreMessages,
       loadingOlder,
       loadOlder,
@@ -1004,6 +1020,7 @@ export function ChatProvider({
       openConversation,
       messages,
       loadingMessages,
+      reloadActiveMessages,
       hasMoreMessages,
       loadingOlder,
       loadOlder,
