@@ -1,0 +1,153 @@
+"use client";
+
+import * as React from "react";
+import { motion } from "framer-motion";
+import { Lock, Send } from "lucide-react";
+
+import { ChatProvider, useChat } from "@/components/chat/chat-provider";
+import { ChatView } from "@/components/chat/chat-view";
+import { DetailsDrawer } from "@/components/chat/details-drawer";
+import { NewChatDialog } from "@/components/chat/new-chat-dialog";
+import { ProfileDialog } from "@/components/chat/profile-dialog";
+import { Sidebar } from "@/components/chat/sidebar";
+import { Button } from "@/components/ui/button";
+import type { Profile } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/lib/use-media-query";
+
+function EmptyState({ onNewChat }: { onNewChat: () => void }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-5 px-6 text-center">
+      <div className="flex size-24 items-center justify-center rounded-full border border-white/[0.07] bg-white/[0.02]">
+        <Send className="size-9 text-white/60" />
+      </div>
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Your messages</h2>
+        <p className="mt-1.5 max-w-[280px] text-sm leading-relaxed text-muted-foreground">
+          Send a private photo or message to a friend or group.
+        </p>
+      </div>
+      <Button onClick={onNewChat} size="sm">
+        Send message
+      </Button>
+      <p className="mt-6 flex items-center gap-1.5 text-[10px] text-white/20">
+        <Lock className="size-3" />
+        Encrypted on your device before sending
+      </p>
+    </div>
+  );
+}
+
+function ChatShellInner({
+  onSignOut,
+  onProfileUpdated,
+}: {
+  onSignOut: () => void;
+  onProfileUpdated: (profile: Profile) => void;
+}) {
+  const { activeId, openConversation } = useChat();
+  const [detailsFor, setDetailsFor] = React.useState<string | null>(null);
+  const [newChatOpen, setNewChatOpen] = React.useState(false);
+  const [profileOpen, setProfileOpen] = React.useState(false);
+  const isMobile = useMediaQuery("(max-width: 767px)");
+  const detailsOpen = Boolean(activeId) && detailsFor === activeId;
+
+  React.useEffect(() => {
+    if (!activeId) return;
+    if (!window.matchMedia("(max-width: 767px)").matches) return;
+    window.history.pushState({ scaatChat: activeId }, "");
+    const handlePop = () => openConversation(null);
+    window.addEventListener("popstate", handlePop, { once: true });
+    return () => window.removeEventListener("popstate", handlePop);
+  }, [activeId, openConversation]);
+
+  const handleBack = () => {
+    if (
+      window.matchMedia("(max-width: 767px)").matches &&
+      window.history.state?.scaatChat
+    ) {
+      window.history.back();
+    } else {
+      openConversation(null);
+    }
+  };
+
+  return (
+    <div className="flex h-dvh w-full overflow-hidden bg-black text-foreground">
+      <aside
+        className={cn(
+          "h-full w-full shrink-0 md:block md:w-[360px] md:border-r md:border-border",
+          activeId ? "hidden" : "block",
+        )}
+      >
+        <Sidebar
+          onNewChat={() => setNewChatOpen(true)}
+          onOpenProfile={() => setProfileOpen(true)}
+          onSignOut={onSignOut}
+        />
+      </aside>
+
+      <main
+        className={cn(
+          "relative h-full min-w-0 flex-1",
+          activeId ? "flex" : "hidden md:flex",
+        )}
+      >
+        {activeId ? (
+          <motion.div
+            key={activeId}
+            initial={isMobile ? { x: "100%" } : false}
+            animate={{ x: 0 }}
+            transition={{ type: "spring", stiffness: 420, damping: 40 }}
+            className="flex h-full w-full"
+          >
+            <ChatView
+              onOpenDetails={() => setDetailsFor(activeId)}
+              onBack={handleBack}
+            />
+          </motion.div>
+        ) : (
+          <EmptyState onNewChat={() => setNewChatOpen(true)} />
+        )}
+        <DetailsDrawer
+          key={activeId ?? "none"}
+          open={detailsOpen}
+          onClose={() => setDetailsFor(null)}
+        />
+      </main>
+
+      <NewChatDialog
+        key={newChatOpen ? "open" : "closed"}
+        open={newChatOpen}
+        onOpenChange={setNewChatOpen}
+      />
+      <ProfileDialog
+        key={profileOpen ? "open" : "closed"}
+        open={profileOpen}
+        onOpenChange={setProfileOpen}
+        onUpdated={onProfileUpdated}
+      />
+    </div>
+  );
+}
+
+export function ChatShell({
+  me,
+  privateKey,
+  onSignOut,
+  onProfileUpdated,
+}: {
+  me: Profile;
+  privateKey: CryptoKey;
+  onSignOut: () => void;
+  onProfileUpdated: (profile: Profile) => void;
+}) {
+  return (
+    <ChatProvider me={me} privateKey={privateKey}>
+      <ChatShellInner
+        onSignOut={onSignOut}
+        onProfileUpdated={onProfileUpdated}
+      />
+    </ChatProvider>
+  );
+}

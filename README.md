@@ -1,36 +1,157 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Scaat
 
-## Getting Started
+A private, invite-only, Instagram-DM-style chat app. Messages are encrypted in
+the browser with AES-GCM before they ever reach Supabase, and only invited
+Google accounts can create a session.
 
-First, run the development server:
+Built to run entirely on free tiers: **Vercel Hobby** + **Supabase Free Tier**.
+
+## Features
+
+- Invite-only Google OAuth, enforced by a trigger on `auth.users`.
+- End-to-end encryption: RSA-OAEP identity keys, a 6-digit PIN (PBKDF2,
+  100k iterations) wrapping the private key, and per-chat AES-GCM-256 room keys.
+- Private key cached in the browser's IndexedDB; unlock once per device.
+- 1:1 DMs (deduplicated) and named group chats.
+- Live messages, presence dots, typing indicators, and read receipts
+  (Realtime `postgres_changes` + `presence` + `broadcast`).
+- Replies, double-tap ❤️ reactions, quick reaction pill, full emoji picker,
+  reaction badges with who-reacted lists.
+- GIFs and stickers from **KLIPY** (never re-hosted, never Tenor).
+- Image, avatar, group icon, and wallpaper compression to WebP in the browser
+  (`browser-image-compression`, 0.2 MB / 1600 px) before upload.
+- Per-chat nicknames, 8 curated dark mesh wallpapers plus custom uploads,
+  group rename/photo/add-members/leave.
+- OLED dark theme, Shadcn-style primitives, Tailwind CSS, Framer Motion.
+
+## Stack
+
+Next.js 16 App Router (TypeScript, Server Actions, Route Handlers) · Supabase
+(Auth, Postgres, Realtime, Storage) via `@supabase/ssr` · Tailwind CSS ·
+Shadcn-style UI · Lucide · Framer Motion · Emoji Mart · KLIPY · Vercel.
+
+> The project pins Next.js 16 conventions: `proxy.ts` replaces
+> `middleware.ts`, and Cache Components is enabled. Read the bundled docs in
+> `node_modules/next/dist/docs/` before changing framework-level code.
+
+## 1. Create the Supabase project
+
+1. Create a project at [supabase.com](https://supabase.com) (free tier).
+2. Open **SQL Editor**, paste all of
+   [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql), run it.
+   It is idempotent and creates every table, trigger, RLS policy, Realtime
+   publication entry, and Storage bucket.
+3. Seed the allowlist with the Google emails you want to invite:
+
+   ```sql
+   insert into public.allowed_emails (email)
+   values ('you@gmail.com')
+   on conflict (email) do nothing;
+   ```
+
+   Anyone not in this table is rejected at signup with
+   `Access denied: email not invited`.
+
+## 2. Google OAuth
+
+1. In [Google Cloud Console](https://console.cloud.google.com), create an
+   OAuth client (Web application).
+2. Authorized redirect URI (this must be the Supabase callback, not the app):
+
+   ```
+   https://<project-ref>.supabase.co/auth/v1/callback
+   ```
+
+3. In Supabase → **Authentication → Providers → Google**, enable it and paste
+   the Google client ID and secret.
+4. In Supabase → **Authentication → URL Configuration**:
+   - Site URL: `http://localhost:3000` (or your production URL)
+   - Additional redirect URLs:
+     `http://localhost:3000/auth/callback`,
+     `https://your-app.vercel.app/auth/callback`
+
+## 3. Environment variables
+
+Copy `.env.example` to `.env.local`:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
+KLIPY_API_KEY=<key from docs.klipy.com>
+SUPABASE_SERVICE_ROLE_KEY=<optional, for /api/health>
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`KLIPY_API_KEY` is server-only and used by `/api/media/search` for GIF and
+sticker trending/search. The service role key is optional; when absent the
+health endpoint uses the anon key.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 4. Run
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev
+```
 
-## Learn More
+Open http://localhost:3000, continue with Google using an allowlisted email,
+pick a username, display name, optional photo, and a 6-digit PIN.
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run build       # production build + type check
+npm run typecheck   # tsc --noEmit
+npm run lint        # eslint
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## 5. Deploy to Vercel
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Import the repo into Vercel (Hobby plan) and add the environment variables
+   from step 3.
+2. Deploy, then add `https://<your-domain>/auth/callback` to the Supabase
+   redirect URLs and set the Supabase Site URL to your production domain.
+3. Optional: point a free cron monitor (cron-job.org, UptimeRobot, etc.) at
+   `GET https://<your-domain>/api/health` every 3 days to keep the free
+   Supabase project from pausing. It returns
+   `{ "status": "ok", "timestamp": "..." }`.
 
-## Deploy on Vercel
+## Storage buckets
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Bucket | Purpose | Access |
+| --- | --- | --- |
+| `avatars` | profile and group photos | public read, authenticated write to own folder |
+| `chat-wallpapers` | custom chat wallpapers | public read, authenticated write to own folder |
+| `chat-media` | images sent in chats | public read, authenticated write to own folder |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+GIFs and stickers are **not** stored: their KLIPY CDN URLs travel inside the
+encrypted message payload. Paths include unguessable UUIDs, and every write is
+RLS-checked to the uploader's `auth.uid()` folder.
+
+## Security model
+
+1. **Invite only** — `allowed_emails` has RLS with no client policies, and a
+   `BEFORE INSERT` trigger on `auth.users` raises if the email is not invited.
+2. **RLS everywhere** — every public table has RLS. A `SECURITY DEFINER`
+   `is_conversation_member(uuid)` helper prevents recursive
+   `conversation_members` policies. Column grants keep `email`,
+   `encrypted_private_key`, and `key_salt` out of other users' reach;
+   `get_my_key_material()` only ever returns your own row. Message rows only
+   allow updates to `reactions`; membership rows only allow `nickname` and
+   `last_read_at`.
+3. **E2EE** — plaintext never leaves the browser. The server stores ciphertext,
+   IVs, wrapped room keys, and public keys only.
+
+Honest limitations of this design: Supabase sees metadata (who talks to whom,
+timestamps, message sizes), uploaded media files are access-controlled by
+unguessable URLs rather than encrypted content, a 6-digit PIN can be
+brute-forced offline by someone who steals the wrapped key, members keep the
+same room key (no rotation on removal), and a newly added member can read the
+group's earlier history. These are trade-offs of the requested design, not
+accidents.
+
+## Layout
+
+```
+app/                    routes, auth callback, health + media APIs, server action
+components/             auth, onboarding, chat UI, shadcn-style primitives
+lib/                    crypto, IndexedDB, Supabase clients, data access, KLIPY
+supabase/migrations/    database, RLS, Realtime, Storage
+proxy.ts                Supabase SSR session refresh (Next 16 "middleware")
+```

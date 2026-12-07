@@ -1,0 +1,870 @@
+"use client";
+
+import * as React from "react";
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
+import { toast } from "sonner";
+
+import {
+  addMembersToConversation,
+  createDirectConversation,
+  createGroupConversation,
+  decryptMessageRow,
+  fetchConversations,
+  fetchMessages,
+  leaveConversation,
+  markConversationRead,
+  searchProfiles,
+  sendMessage,
+  setConversationNickname,
+  toggleReaction,
+  updateConversation,
+} from "@/lib/chat-api";
+import { unwrapRoomKey } from "@/lib/crypto";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import type {
+  ChatMessage,
+  ConversationSummary,
+  MessageRow,
+  Profile,
+  ReactionMap,
+  SendInput,
+} from "@/lib/types";
+
+export type TypingUser = { userId: string; name: string };
+
+type ChatContextValue = {
+  me: Profile;
+  supabase: SupabaseClient;
+  conversations: ConversationSummary[];
+  loadingConversations: boolean;
+  activeId: string | null;
+  activeConversation: ConversationSummary | null;
+  openConversation: (id: string | null) => void;
+  messages: ChatMessage[];
+  loadingMessages: boolean;
+  hasMoreMessages: boolean;
+  loadingOlder: boolean;
+  loadOlder: () => Promise<void>;
+  send: (input: SendInput) => Promise<boolean>;
+  react: (message: ChatMessage, emoji: string) => Promise<void>;
+  replyTo: ChatMessage | null;
+  setReplyTo: (message: ChatMessage | null) => void;
+  onlineUserIds: Set<string>;
+  typingUsers: TypingUser[];
+  notifyTyping: () => void;
+  refreshConversations: () => Promise<void>;
+  createDm: (profile: Profile) => Promise<string>;
+  createGroup: (
+    profiles: Profile[],
+    groupName: string,
+    groupAvatar: string | null,
+  ) => Promise<string>;
+  updateNickname: (targetUserId: string, nickname: string | null) => Promise<void>;
+  setWallpaper: (value: string | null) => Promise<void>;
+  updateGroupInfo: (patch: {
+    group_name?: string;
+    group_avatar?: string | null;
+  }) => Promise<void>;
+  addMembers: (profiles: Profile[]) => Promise<void>;
+  leaveChat: () => Promise<void>;
+  searchUsers: (query: string) => Promise<Profile[]>;
+};
+
+const ChatContext = React.createContext<ChatContextValue | null>(null);
+
+export function useChat() {
+  const context = React.useContext(ChatContext);
+  if (!context) throw new Error("useChat must be used inside <ChatProvider>");
+  return context;
+}
+
+function sortMessages(list: ChatMessage[]) {
+  return [...list].sort(
+    (a, b) =>
+      new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+  );
+}
+
+function localToggleReaction(
+  reactions: ReactionMap,
+  emoji: string,
+  userId: string,
+): ReactionMap {
+  const next: ReactionMap = { ...(reactions ?? {}) };
+  const current = new Set(next[emoji] ?? []);
+  if (current.has(userId)) current.delete(userId);
+  else current.add(userId);
+  if (current.size === 0) delete next[emoji];
+  else next[emoji] = Array.from(current);
+  return next;
+}
+
+export function ChatProvider({
+  me,
+  privateKey,
+  children,
+}: {
+  me: Profile;
+  privateKey: CryptoKey;
+  children: React.ReactNode;
+}) {
+  const supabase = React.useMemo(() => getSupabaseBrowserClient(), []);
+  const [conversations, setConversations] = React.useState<
+    ConversationSummary[]
+  >([]);
+  const [loadingConversations, setLoadingConversations] = React.useState(true);
+  const [activeId, setActiveId] = React.useState<string | null>(null);
+  const [messages, setMessages] = React.useState<ChatMessage[]>([]);
+  const [loadingMessages, setLoadingMessages] = React.useState(false);
+  const [hasMoreMessages, setHasMoreMessages] = React.useState(false);
+  const [loadingOlder, setLoadingOlder] = React.useState(false);
+  const [replyTo, setReplyTo] = React.useState<ChatMessage | null>(null);
+  const [onlineUserIds, setOnlineUserIds] = React.useState<Set<string>>(
+    () => new Set(),
+  );
+  const [typingMap, setTypingMap] = React.useState<Record<string, number>>({});
+
+  const conversationsRef = React.useRef(conversations);
+  const messagesRef = React.useRef(messages);
+  const activeIdRef = React.useRef<string | null>(activeId);
+  const typingChannelRef = React.useRef<RealtimeChannel | null>(null);
+  const typingTimeoutsRef = React.useRef<
+    Map<string, ReturnType<typeof setTimeout>>
+  >(new Map());
+  const lastTypingSentRef = React.useRef(0);
+  const lastReadRef = React.useRef(0);
+  const mountedRef = React.useRef(true);
+  const roomKeyCacheRef = React.useRef(new Map<string, CryptoKey>());
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
+  React.useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+  React.useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
+
+  // -------------------------------------------------------------------------
+  // Conversation loading
+  // -------------------------------------------------------------------------
+  const refreshConversations = React.useCallback(async () => {
+    try {
+      const list = await fetchConversations(
+        supabase,
+        me.id,
+        privateKey,
+        roomKeyCacheRef.current,
+      );
+      if (mountedRef.current) setConversations(list);
+    } catch (cause) {
+      console.error("[chat] refresh conversations failed", cause);
+      toast.error(
+        cause instanceof Error
+          ? cause.message
+          : "Could not refresh your conversations.",
+      );
+    } finally {
+      if (mountedRef.current) setLoadingConversations(false);
+    }
+  }, [supabase, me.id, privateKey]);
+
+  React.useEffect(() => {
+    // Initial client-side data load; the state updates happen in the async
+    // callback, not synchronously in the effect body.
+    void refreshConversations();
+  }, [refreshConversations]);
+
+  const applyMessageUpdate = React.useCallback((row: MessageRow) => {
+    setMessages((prev) =>
+      prev.map((message) =>
+        message.id === row.id
+          ? {
+              ...message,
+              reactions: row.reactions,
+              reply_to_id: row.reply_to_id,
+            }
+          : message,
+      ),
+    );
+    setConversations((prev) =>
+      prev.map((conversation) =>
+        conversation.lastMessage?.id === row.id &&
+        conversation.lastMessage
+          ? {
+              ...conversation,
+              lastMessage: {
+                ...conversation.lastMessage,
+                reactions: row.reactions,
+              },
+            }
+          : conversation,
+      ),
+    );
+  }, []);
+
+  // Inbox channel: live previews, unread dots, membership changes.
+  React.useEffect(() => {
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        void refreshConversations();
+      }, 450);
+    };
+
+    const channel = supabase
+      .channel(`inbox:${me.id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages" },
+        scheduleRefresh,
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "messages" },
+        (payload) => applyMessageUpdate(payload.new as MessageRow),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "conversations" },
+        scheduleRefresh,
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "conversation_members" },
+        scheduleRefresh,
+      )
+      .subscribe();
+
+    return () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [supabase, me.id, refreshConversations, applyMessageUpdate]);
+
+  // Presence: who is online right now.
+  React.useEffect(() => {
+    const channel = supabase.channel("presence:global", {
+      config: { presence: { key: me.id } },
+    });
+    channel.on("presence", { event: "sync" }, () => {
+      const state = channel.presenceState();
+      setOnlineUserIds(new Set(Object.keys(state)));
+    });
+    channel.subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        void channel.track({
+          user_id: me.id,
+          online_at: new Date().toISOString(),
+        });
+      }
+    });
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [supabase, me.id]);
+
+  // Typing indicators via Broadcast (never touches Postgres).
+  React.useEffect(() => {
+    const channel = supabase.channel("typing", {
+      config: { broadcast: { self: false } },
+    });
+    channel.on("broadcast", { event: "typing" }, ({ payload }) => {
+      const data = payload as { conversationId?: string; userId?: string };
+      if (!data.conversationId || !data.userId) return;
+      if (data.userId === me.id) return;
+      if (data.conversationId !== activeIdRef.current) return;
+      const userId = data.userId;
+      setTypingMap((prev) => ({ ...prev, [userId]: Date.now() }));
+      const timeouts = typingTimeoutsRef.current;
+      const existing = timeouts.get(userId);
+      if (existing) clearTimeout(existing);
+      timeouts.set(
+        userId,
+        setTimeout(() => {
+          setTypingMap((prev) => {
+            const next = { ...prev };
+            delete next[userId];
+            return next;
+          });
+          timeouts.delete(userId);
+        }, 3500),
+      );
+    });
+    channel.subscribe();
+    typingChannelRef.current = channel;
+    const timeouts = typingTimeoutsRef.current;
+    return () => {
+      typingChannelRef.current = null;
+      timeouts.forEach(clearTimeout);
+      timeouts.clear();
+      void supabase.removeChannel(channel);
+    };
+  }, [supabase, me.id]);
+
+  const notifyTyping = React.useCallback(() => {
+    const conversationId = activeIdRef.current;
+    const channel = typingChannelRef.current;
+    if (!conversationId || !channel) return;
+    const now = Date.now();
+    if (now - lastTypingSentRef.current < 1200) return;
+    lastTypingSentRef.current = now;
+    void channel.send({
+      type: "broadcast",
+      event: "typing",
+      payload: { conversationId, userId: me.id },
+    });
+  }, [me.id]);
+
+  const markReadNow = React.useCallback(async () => {
+    const conversationId = activeIdRef.current;
+    if (!conversationId) return;
+    const now = Date.now();
+    if (now - lastReadRef.current < 3000) return;
+    lastReadRef.current = now;
+    try {
+      await markConversationRead(supabase, conversationId, me.id);
+      const stamp = new Date().toISOString();
+      setConversations((prev) =>
+        prev.map((conversation) =>
+          conversation.id === conversationId
+            ? {
+                ...conversation,
+                unread: false,
+                members: conversation.members.map((member) =>
+                  member.user_id === me.id
+                    ? { ...member, last_read_at: stamp }
+                    : member,
+                ),
+              }
+            : conversation,
+        ),
+      );
+    } catch {
+      // Read receipts are best-effort.
+    }
+  }, [supabase, me.id]);
+
+  // Active conversation: load history + subscribe to its message stream.
+  React.useEffect(() => {
+    if (!activeId) return;
+    let cancelled = false;
+    let channel: RealtimeChannel | null = null;
+
+    const open = async () => {
+      let roomKey: CryptoKey | null =
+        conversationsRef.current.find((c) => c.id === activeId)?.roomKey ??
+        null;
+      if (!roomKey) {
+        const { data } = await supabase
+          .from("conversation_members")
+          .select("wrapped_room_key")
+          .eq("conversation_id", activeId)
+          .eq("user_id", me.id)
+          .maybeSingle();
+        if (data?.wrapped_room_key) {
+          try {
+            roomKey = await unwrapRoomKey(data.wrapped_room_key, privateKey);
+          } catch {
+            roomKey = null;
+          }
+        }
+      }
+      if (cancelled) return;
+
+      try {
+        const { messages: rows, hasMore } = await fetchMessages(
+          supabase,
+          activeId,
+          roomKey,
+        );
+        if (!cancelled) {
+          setMessages(rows);
+          setHasMoreMessages(hasMore);
+        }
+      } catch (cause) {
+        if (!cancelled) {
+          toast.error(
+            cause instanceof Error ? cause.message : "Could not load messages.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoadingMessages(false);
+      }
+      if (cancelled) return;
+
+      channel = supabase
+        .channel(`messages:${activeId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "messages",
+            filter: `conversation_id=eq.${activeId}`,
+          },
+          async (payload) => {
+            const row = payload.new as MessageRow;
+            const decrypted = await decryptMessageRow(row, roomKey);
+            if (cancelled) return;
+            setMessages((prev) => {
+              const existing = prev.findIndex((m) => m.id === row.id);
+              if (existing >= 0) {
+                const next = [...prev];
+                next[existing] = {
+                  ...decrypted,
+                  payload:
+                    next[existing].payload ?? decrypted.payload,
+                  pending: false,
+                  failed: false,
+                };
+                return next;
+              }
+              return sortMessages([...prev, decrypted]);
+            });
+            void markReadNow();
+          },
+        )
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "messages",
+            filter: `conversation_id=eq.${activeId}`,
+          },
+          (payload) => applyMessageUpdate(payload.new as MessageRow),
+        )
+        .subscribe();
+
+      void markReadNow();
+    };
+
+    void open();
+
+    return () => {
+      cancelled = true;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [
+    activeId,
+    supabase,
+    me.id,
+    privateKey,
+    applyMessageUpdate,
+    markReadNow,
+  ]);
+
+  const openConversation = React.useCallback((id: string | null) => {
+    setActiveId(id);
+    setReplyTo(null);
+    setMessages([]);
+    setLoadingMessages(Boolean(id));
+    setHasMoreMessages(false);
+    setLoadingOlder(false);
+    lastReadRef.current = 0;
+    setTypingMap({});
+    typingTimeoutsRef.current.forEach(clearTimeout);
+    typingTimeoutsRef.current.clear();
+  }, []);
+
+  const loadingOlderRef = React.useRef(false);
+
+  const loadOlder = React.useCallback(async () => {
+    const conversationId = activeIdRef.current;
+    const oldest = messagesRef.current[0];
+    if (!conversationId || !oldest || loadingOlderRef.current) return;
+    const roomKey =
+      conversationsRef.current.find((c) => c.id === conversationId)?.roomKey ??
+      null;
+    if (!roomKey) {
+      toast.error("This chat's encryption key isn't available.");
+      return;
+    }
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    try {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("conversation_id", conversationId)
+        .lt("created_at", oldest.created_at)
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (error) throw new Error(error.message);
+      const rows = ((data ?? []) as MessageRow[]).slice().reverse();
+      const decrypted = await Promise.all(
+        rows.map((row) => decryptMessageRow(row, roomKey)),
+      );
+      setMessages((prev) => sortMessages([...decrypted, ...prev]));
+      setHasMoreMessages(rows.length === 100);
+    } catch (cause) {
+      toast.error(
+        cause instanceof Error ? cause.message : "Could not load older messages.",
+      );
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+    }
+  }, [supabase]);
+
+  const send = React.useCallback(
+    async (input: SendInput) => {
+      const conversation = conversationsRef.current.find(
+        (c) => c.id === activeIdRef.current,
+      );
+      if (!conversation?.roomKey) {
+        toast.error("This chat's encryption key isn't available.");
+        return false;
+      }
+      const optimisticId = crypto.randomUUID();
+      const optimistic: ChatMessage = {
+        id: optimisticId,
+        conversation_id: conversation.id,
+        sender_id: me.id,
+        type: input.type,
+        ciphertext: "",
+        iv: "",
+        reply_to_id: input.replyToId ?? null,
+        reactions: {},
+        created_at: new Date().toISOString(),
+        payload: input.payload,
+        pending: true,
+      };
+      setMessages((prev) => [...prev, optimistic]);
+      setReplyTo(null);
+      try {
+        const row = await sendMessage(supabase, {
+          id: optimisticId,
+          conversationId: conversation.id,
+          senderId: me.id,
+          roomKey: conversation.roomKey,
+          type: input.type,
+          payload: input.payload,
+          replyToId: input.replyToId,
+        });
+        setMessages((prev) =>
+          prev.map((message) =>
+            message.id === optimisticId
+              ? { ...row, payload: input.payload, pending: false }
+              : message,
+          ),
+        );
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === conversation.id
+              ? {
+                  ...c,
+                  lastMessage: { ...row, payload: input.payload },
+                  updated_at: row.created_at,
+                  unread: false,
+                }
+              : c,
+          ),
+        );
+        return true;
+      } catch (cause) {
+        setMessages((prev) =>
+          prev.map((message) =>
+            message.id === optimisticId
+              ? { ...message, pending: false, failed: true }
+              : message,
+          ),
+        );
+        toast.error(
+          cause instanceof Error ? cause.message : "Message failed to send.",
+        );
+        return false;
+      }
+    },
+    [supabase, me.id],
+  );
+
+  const react = React.useCallback(
+    async (message: ChatMessage, emoji: string) => {
+      const current =
+        messagesRef.current.find((m) => m.id === message.id) ?? message;
+      const optimistic = localToggleReaction(
+        current.reactions,
+        emoji,
+        me.id,
+      );
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === current.id ? { ...m, reactions: optimistic } : m,
+        ),
+      );
+      try {
+        const next = await toggleReaction(supabase, current, emoji, me.id);
+        setMessages((prev) =>
+          prev.map((m) => (m.id === current.id ? { ...m, reactions: next } : m)),
+        );
+      } catch (cause) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === current.id ? { ...m, reactions: current.reactions } : m,
+          ),
+        );
+        toast.error(
+          cause instanceof Error ? cause.message : "Reaction failed.",
+        );
+      }
+    },
+    [supabase, me.id],
+  );
+
+  const createDm = React.useCallback(
+    async (profile: Profile) => {
+      const id = await createDirectConversation(supabase, me, profile);
+      await refreshConversations();
+      return id;
+    },
+    [supabase, me, refreshConversations],
+  );
+
+  const createGroup = React.useCallback(
+    async (profiles: Profile[], groupName: string, groupAvatar: string | null) => {
+      const id = await createGroupConversation(
+        supabase,
+        me,
+        profiles,
+        groupName,
+        groupAvatar,
+      );
+      await refreshConversations();
+      return id;
+    },
+    [supabase, me, refreshConversations],
+  );
+
+  const updateNickname = React.useCallback(
+    async (targetUserId: string, nickname: string | null) => {
+      const conversation = conversationsRef.current.find(
+        (c) => c.id === activeIdRef.current,
+      );
+      if (!conversation?.roomKey) throw new Error("Encryption key unavailable.");
+      const target = conversation.members.find(
+        (m) => m.user_id === targetUserId,
+      );
+      await setConversationNickname(supabase, {
+        conversationId: conversation.id,
+        targetUserId,
+        nickname,
+        actorId: me.id,
+        roomKey: conversation.roomKey,
+        targetDisplayName:
+          target?.nickname ?? target?.profile?.display_name ?? "member",
+      });
+      await refreshConversations();
+    },
+    [supabase, me.id, refreshConversations],
+  );
+
+  const setWallpaper = React.useCallback(
+    async (value: string | null) => {
+      const conversation = conversationsRef.current.find(
+        (c) => c.id === activeIdRef.current,
+      );
+      if (!conversation) return;
+      await updateConversation(supabase, conversation.id, {
+        wallpaper_url: value,
+      });
+      if (conversation.roomKey) {
+        try {
+          await sendMessage(supabase, {
+            conversationId: conversation.id,
+            senderId: me.id,
+            roomKey: conversation.roomKey,
+            type: "system",
+            payload: { systemText: "changed the chat theme" },
+          });
+        } catch {
+          // The wallpaper itself was saved; the event message is optional.
+        }
+      }
+      await refreshConversations();
+    },
+    [supabase, me.id, refreshConversations],
+  );
+
+  const updateGroupInfo = React.useCallback(
+    async (patch: { group_name?: string; group_avatar?: string | null }) => {
+      const conversation = conversationsRef.current.find(
+        (c) => c.id === activeIdRef.current,
+      );
+      if (!conversation) return;
+      await updateConversation(supabase, conversation.id, patch);
+      if (conversation.roomKey) {
+        try {
+          await sendMessage(supabase, {
+            conversationId: conversation.id,
+            senderId: me.id,
+            roomKey: conversation.roomKey,
+            type: "system",
+            payload: { systemText: "updated the group" },
+          });
+        } catch {
+          // Optional event message.
+        }
+      }
+      await refreshConversations();
+    },
+    [supabase, me.id, refreshConversations],
+  );
+
+  const addMembers = React.useCallback(
+    async (profiles: Profile[]) => {
+      const conversation = conversationsRef.current.find(
+        (c) => c.id === activeIdRef.current,
+      );
+      if (!conversation?.roomKey) throw new Error("Encryption key unavailable.");
+      await addMembersToConversation(
+        supabase,
+        conversation.id,
+        conversation.roomKey,
+        profiles,
+        me.id,
+      );
+      await refreshConversations();
+    },
+    [supabase, me.id, refreshConversations],
+  );
+
+  const leaveChat = React.useCallback(async () => {
+    const conversationId = activeIdRef.current;
+    if (!conversationId) return;
+    const conversation = conversationsRef.current.find(
+      (c) => c.id === conversationId,
+    );
+    const others =
+      conversation?.members.filter((member) => member.user_id !== me.id) ?? [];
+
+    if (conversation?.roomKey) {
+      try {
+        await sendMessage(supabase, {
+          conversationId,
+          senderId: me.id,
+          roomKey: conversation.roomKey,
+          type: "system",
+          payload: { systemText: "left the chat" },
+        });
+      } catch {
+        // Leaving must not depend on the farewell message.
+      }
+    }
+
+    if (conversation?.created_by === me.id && others.length > 0) {
+      // Hand the conversation to another member so admin powers don't linger
+      // with someone who has left.
+      await supabase
+        .from("conversations")
+        .update({ created_by: others[0]!.user_id })
+        .eq("id", conversationId);
+    }
+
+    await leaveConversation(supabase, conversationId, me.id);
+    if (others.length === 0) {
+      // Best-effort cleanup of an empty conversation (allowed for creator).
+      await supabase.from("conversations").delete().eq("id", conversationId);
+    }
+
+    setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+    setActiveId(null);
+    setMessages([]);
+  }, [supabase, me.id]);
+
+  const searchUsers = React.useCallback(
+    (query: string) => searchProfiles(supabase, query, me.id),
+    [supabase, me.id],
+  );
+
+  const typingUsers = React.useMemo<TypingUser[]>(() => {
+    if (!activeId) return [];
+    const members =
+      conversations.find((c) => c.id === activeId)?.members ?? [];
+    return Object.keys(typingMap)
+      .filter((userId) => userId !== me.id)
+      .map((userId) => ({
+        userId,
+        name:
+          members.find((m) => m.user_id === userId)?.profile?.display_name ??
+          "Someone",
+      }));
+  }, [typingMap, activeId, conversations, me.id]);
+
+  const activeConversation =
+    conversations.find((c) => c.id === activeId) ?? null;
+
+  const value = React.useMemo<ChatContextValue>(
+    () => ({
+      me,
+      supabase,
+      conversations,
+      loadingConversations,
+      activeId,
+      activeConversation,
+      openConversation,
+      messages,
+      loadingMessages,
+      hasMoreMessages,
+      loadingOlder,
+      loadOlder,
+      send,
+      react,
+      replyTo,
+      setReplyTo,
+      onlineUserIds,
+      typingUsers,
+      notifyTyping,
+      refreshConversations,
+      createDm,
+      createGroup,
+      updateNickname,
+      setWallpaper,
+      updateGroupInfo,
+      addMembers,
+      leaveChat,
+      searchUsers,
+    }),
+    [
+      me,
+      supabase,
+      conversations,
+      loadingConversations,
+      activeId,
+      activeConversation,
+      openConversation,
+      messages,
+      loadingMessages,
+      hasMoreMessages,
+      loadingOlder,
+      loadOlder,
+      send,
+      react,
+      replyTo,
+      onlineUserIds,
+      typingUsers,
+      notifyTyping,
+      refreshConversations,
+      createDm,
+      createGroup,
+      updateNickname,
+      setWallpaper,
+      updateGroupInfo,
+      addMembers,
+      leaveChat,
+      searchUsers,
+    ],
+  );
+
+  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
+}

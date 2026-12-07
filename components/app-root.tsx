@@ -1,0 +1,248 @@
+"use client";
+
+import * as React from "react";
+import { Toaster } from "sonner";
+import { TerminalSquare } from "lucide-react";
+
+import { signOutAction } from "@/app/actions/auth";
+import { AuthScreen } from "@/components/auth/auth-screen";
+import { InviteOnlyScreen } from "@/components/auth/invite-only-screen";
+import { PinUnlockScreen } from "@/components/auth/pin-unlock-screen";
+import { ChatShell } from "@/components/chat/chat-shell";
+import { SplashLoader } from "@/components/loader";
+import { OnboardingScreen } from "@/components/onboarding/onboarding-screen";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { fetchProfile, isMyEmailAllowed } from "@/lib/chat-api";
+import { clearIdentityKey, getCachedIdentityKey } from "@/lib/idb";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import type { Profile } from "@/lib/types";
+
+type AppState =
+  | { stage: "loading" }
+  | { stage: "signed_out"; error?: string | null }
+  | { stage: "invite_only" }
+  | { stage: "onboarding"; userId: string; email: string }
+  | { stage: "locked"; profile: Profile }
+  | { stage: "ready"; profile: Profile; privateKey: CryptoKey };
+
+function ConfigNeededScreen() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center px-5">
+      <div className="w-full max-w-md rounded-2xl border border-border bg-[#0D0D10] p-6">
+        <div className="mb-4 flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#3797F0] to-[#7C3AED]">
+          <TerminalSquare className="size-5 text-white" />
+        </div>
+        <h1 className="text-xl font-semibold">Connect Supabase to continue</h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+          Copy <code className="text-foreground">.env.example</code> to{" "}
+          <code className="text-foreground">.env.local</code> and fill in your
+          project keys, then restart the dev server.
+        </p>
+        <pre className="mt-4 overflow-x-auto rounded-xl border border-border bg-black p-3 text-xs leading-relaxed text-muted-foreground">
+          {`NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+KLIPY_API_KEY=...`}
+        </pre>
+        <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+          Run <code className="text-foreground">supabase/migrations/001_init.sql</code>{" "}
+          in the Supabase SQL editor and add at least one row to{" "}
+          <code className="text-foreground">allowed_emails</code>.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function AppRoot() {
+  const configured = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  );
+  const [state, setState] = React.useState<AppState>({ stage: "loading" });
+
+  React.useEffect(() => {
+    if (!configured) return;
+    let cancelled = false;
+
+    const params = new URLSearchParams(window.location.search);
+    const authError = params.get("auth_error");
+    if (window.location.search) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+
+    const supabase = getSupabaseBrowserClient();
+
+    (async () => {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (cancelled) return;
+
+        if (!user) {
+          if (authError) {
+            const cancelledError =
+              authError === "missing_code" || authError.includes("access_denied");
+            setState(
+              cancelledError
+                ? { stage: "signed_out", error: "Sign-in was cancelled." }
+                : { stage: "invite_only" },
+            );
+          } else {
+            setState({ stage: "signed_out" });
+          }
+          return;
+        }
+
+        const allowed = await isMyEmailAllowed(supabase);
+        if (cancelled) return;
+        if (!allowed) {
+          await supabase.auth.signOut();
+          if (!cancelled) setState({ stage: "invite_only" });
+          return;
+        }
+
+        const profile = await fetchProfile(supabase, user.id);
+        if (cancelled) return;
+        if (!profile || !profile.public_key) {
+          setState({
+            stage: "onboarding",
+            userId: user.id,
+            email: user.email ?? "",
+          });
+          return;
+        }
+
+        const cached = await getCachedIdentityKey(user.id).catch(
+          () => undefined,
+        );
+        if (cancelled) return;
+        if (cached) {
+          setState({ stage: "ready", profile, privateKey: cached });
+        } else {
+          setState({ stage: "locked", profile });
+        }
+      } catch (cause) {
+        if (cancelled) return;
+        setState({
+          stage: "signed_out",
+          error:
+            cause instanceof Error
+              ? cause.message
+              : "Something went wrong while opening the app.",
+        });
+      }
+    })();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT" && !cancelled) {
+        setState({ stage: "signed_out" });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      subscription.unsubscribe();
+    };
+  }, [configured]);
+
+  const handleSignOut = React.useCallback(async () => {
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (user) {
+        await clearIdentityKey(user.id).catch(() => undefined);
+      }
+      try {
+        await signOutAction();
+      } catch {
+        // Cookie cleanup is best-effort; the local sign-out below always runs.
+      }
+      await supabase.auth.signOut();
+    } catch {
+      // Ignore network failures on sign-out.
+    }
+    setState({ stage: "signed_out" });
+  }, []);
+
+  let content: React.ReactNode;
+  if (!configured) {
+    content = <ConfigNeededScreen />;
+  } else {
+    switch (state.stage) {
+      case "loading":
+        content = <SplashLoader />;
+        break;
+      case "signed_out":
+        content = <AuthScreen error={state.error} />;
+        break;
+      case "invite_only":
+        content = (
+          <InviteOnlyScreen
+            onBack={() => setState({ stage: "signed_out" })}
+          />
+        );
+        break;
+      case "onboarding":
+        content = (
+          <OnboardingScreen
+            userId={state.userId}
+            email={state.email}
+            onSignOut={() => void handleSignOut()}
+            onComplete={(profile, privateKey) =>
+              setState({ stage: "ready", profile, privateKey })
+            }
+          />
+        );
+        break;
+      case "locked":
+        content = (
+          <PinUnlockScreen
+            profile={state.profile}
+            onSignOut={() => void handleSignOut()}
+            onUnlocked={(privateKey) =>
+              setState({ stage: "ready", profile: state.profile, privateKey })
+            }
+          />
+        );
+        break;
+      case "ready":
+        content = (
+          <ChatShell
+            me={state.profile}
+            privateKey={state.privateKey}
+            onSignOut={() => void handleSignOut()}
+            onProfileUpdated={(profile) =>
+              setState({
+                stage: "ready",
+                profile,
+                privateKey: state.privateKey,
+              })
+            }
+          />
+        );
+        break;
+    }
+  }
+
+  return (
+    <TooltipProvider delayDuration={250}>
+      {content}
+      <Toaster
+        theme="dark"
+        position="top-center"
+        toastOptions={{
+          style: {
+            background: "#141417",
+            border: "1px solid #1f1f23",
+            color: "#f5f5f7",
+          },
+        }}
+      />
+    </TooltipProvider>
+  );
+}

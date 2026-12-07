@@ -1,0 +1,98 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type MessageType = "text" | "gif" | "sticker" | "image" | "system";
+
+export type Profile = {
+  id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+  public_key: JsonWebKey | null;
+  updated_at: string;
+};
+
+export type KeyMaterial = {
+  encrypted_private_key: string | null;
+  key_salt: string | null;
+};
+
+export type ConversationRow = {
+  id: string;
+  is_group: boolean;
+  group_name: string | null;
+  group_avatar: string | null;
+  wallpaper_url: string | null;
+  created_by: string | null;
+  updated_at: string;
+};
+
+export type ConversationMemberRow = {
+  conversation_id: string;
+  user_id: string;
+  nickname: string | null;
+  role: "member" | "admin";
+  wrapped_room_key: string;
+  last_read_at: string;
+};
+
+export type ConversationMember = ConversationMemberRow & {
+  profile: Profile | null;
+};
+
+export type ReactionMap = Record<string, string[]>;
+
+export type MessageRow = {
+  id: string;
+  conversation_id: string;
+  sender_id: string | null;
+  type: MessageType;
+  ciphertext: string;
+  iv: string;
+  reply_to_id: string | null;
+  reactions: ReactionMap;
+  created_at: string;
+};
+
+export type MessagePayload = {
+  text?: string;
+  mediaUrl?: string;
+  mediaAspectRatio?: number;
+  /** Human readable text for 'system' messages. */
+  systemText?: string;
+};
+
+export type ChatMessage = MessageRow & {
+  payload: MessagePayload | null;
+  decryptError?: boolean;
+  pending?: boolean;
+  failed?: boolean;
+};
+
+export type ConversationSummary = ConversationRow & {
+  members: ConversationMember[];
+  lastMessage: ChatMessage | null;
+  roomKey: CryptoKey | null;
+  unread: boolean;
+};
+
+export type SendInput = {
+  type: MessageType;
+  payload: MessagePayload;
+  replyToId?: string | null;
+};
+
+export type MediaItem = {
+  id: string;
+  url: string;
+  previewUrl: string;
+  width: number;
+  height: number;
+  title: string;
+  kind: "gif" | "sticker";
+};

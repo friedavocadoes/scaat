@@ -1,0 +1,33 @@
+import imageCompression from "browser-image-compression";
+
+/**
+ * Compresses user media to WebP before it ever reaches Supabase Storage.
+ * 0.2 MB / 1600 px keeps the free 1 GB bucket comfortable for a long time.
+ */
+export async function compressImage(
+  file: File,
+  maxWidthOrHeight = 1600,
+): Promise<File> {
+  const compressed = await imageCompression(file, {
+    maxSizeMB: 0.2,
+    maxWidthOrHeight,
+    useWebWorker: true,
+    fileType: "image/webp",
+    initialQuality: 0.82,
+  });
+  const baseName = file.name.replace(/\.[^.]+$/, "") || "image";
+  const type = compressed.type || "image/webp";
+  const extension = type === "image/webp" ? "webp" : type.split("/")[1] || "bin";
+  return new File([compressed], `${baseName}.${extension}`, { type });
+}
+
+export async function getImageAspectRatio(file: File): Promise<number> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const ratio = bitmap.width / bitmap.height;
+    bitmap.close();
+    return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+  } catch {
+    return 1;
+  }
+}
