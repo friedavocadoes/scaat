@@ -79,7 +79,7 @@ export function Sidebar({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-black">
-      <div className="flex items-center justify-between px-4 pb-2 pt-4">
+      <div className="flex items-center justify-between px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-2.5">
           <ScaatLogo size="sm" />
           <span className="text-lg font-semibold tracking-tight">Messages</span>
@@ -149,7 +149,7 @@ export function Sidebar({
         <button
           type="button"
           onClick={onNewChat}
-          className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border bg-[#121215] text-foreground transition-colors hover:bg-white/[0.06]"
+          className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-[#121215] text-foreground transition-colors hover:bg-white/[0.06]"
           aria-label="New message"
         >
           <SquarePen className="size-4" />
@@ -276,7 +276,7 @@ export function Sidebar({
         )}
       </div>
 
-      <div className="flex items-center justify-center gap-1.5 border-t border-border/70 px-4 py-2.5 text-[10px] text-white/20">
+      <div className="flex items-center justify-center gap-1.5 border-t border-border/70 px-4 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2.5 text-[10px] text-white/20">
         <Lock className="size-3" />
         End-to-end encrypted · invite only
       </div>

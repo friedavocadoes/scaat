@@ -48,8 +48,10 @@ Shadcn-style UI · Lucide · Framer Motion · Emoji Mart · KLIPY · Vercel.
 2. Open **SQL Editor**, paste all of
    [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql), run it,
    then run
-   [`supabase/migrations/002_admin_stealth_unsend.sql`](supabase/migrations/002_admin_stealth_unsend.sql).
-   Both are idempotent and create every table, trigger, RLS policy, Realtime
+   [`supabase/migrations/002_admin_stealth_unsend.sql`](supabase/migrations/002_admin_stealth_unsend.sql)
+   and
+   [`supabase/migrations/003_username_login.sql`](supabase/migrations/003_username_login.sql).
+   They are idempotent and create every table, trigger, RLS policy, Realtime
    publication entry, and Storage bucket.
    Migration 002 seeds `desertncamel@gmail.com` in the allowlist so the creator
    account can sign in immediately.
@@ -94,8 +96,19 @@ SUPABASE_SERVICE_ROLE_KEY=<optional, for /api/health>
 ```
 
 `KLIPY_API_KEY` is server-only and used by `/api/media/search` for GIF and
-sticker trending/search. The service role key is optional; when absent the
-health endpoint uses the anon key.
+sticker trending/search. `SUPABASE_SERVICE_ROLE_KEY` is server-only and powers
+`/api/health`, username/code login, and full user deletion; without it the app
+still runs for Google sign-in but those server features return 503.
+
+### Username / code login
+
+God Mode can create a login account with just a username (no email). The
+invited person opens `/login`, enters `@username` and any 6-digit code (blank is
+accepted on the first login), then sets their own 6-digit passcode. Subsequent
+logins require that passcode. This flow uses a synthetic Supabase auth email
+and a magic-link token generated server-side, so it needs the service role key.
+Keep Supabase's Email provider enabled (the app never shows an email form; it
+only generates tokens).
 
 ## 4. Run
 
@@ -154,6 +167,11 @@ RLS-checked to the uploader's `auth.uid()` folder.
    edit unsend metadata. `is_god_admin()` is a `SECURITY DEFINER` check against
    the creator email/username, and admin RLS policies cover every core table.
    Hidden accounts remain fully visible to God Mode.
+5. **Username login** — auth users are created server-side with a synthetic
+   email and a `login_accounts` row; clients never see that table or passcode
+   hashes. First login accepts any code, then the user sets a 6-digit passcode
+   (bcrypt). Deleting a user purges their profile, chats, messages, reactions,
+   allowlist entry, login account, storage folder, and auth user.
 
 Honest limitations of this design: Supabase sees metadata (who talks to whom,
 timestamps, message sizes), uploaded media files are access-controlled by
@@ -168,8 +186,9 @@ until nuked. These are trade-offs of the requested design, not accidents.
 ```
 app/                    routes, auth callback, health + media APIs, server action
 app/admin/              server-gated God Mode dashboard
+app/login/              username + 6-digit passcode login
 components/             auth/landing, onboarding, chat, admin, shadcn-style primitives
 lib/                    crypto, IndexedDB, Supabase clients, data access, KLIPY
-supabase/migrations/    001 base schema · 002 admin/stealth/unsend
+supabase/migrations/    001 base · 002 admin/stealth/unsend · 003 username login
 proxy.ts                Supabase SSR session refresh (Next 16 "middleware")
 ```

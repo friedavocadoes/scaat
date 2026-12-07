@@ -120,6 +120,16 @@ export async function isMyEmailAllowed(
   return data === true;
 }
 
+/** Username reserved for this auth user by the God Mode login-account flow. */
+export async function getMyLoginState(
+  supabase: SupabaseClient,
+): Promise<{ username: string; hasPasscode: boolean } | null> {
+  const { data, error } = await supabase.rpc("get_my_login_state");
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+  const row = data[0] as { username: string; has_passcode: boolean };
+  return { username: row.username, hasPasscode: row.has_passcode };
+}
+
 // ---------------------------------------------------------------------------
 // Conversations
 // ---------------------------------------------------------------------------

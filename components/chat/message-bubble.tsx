@@ -379,7 +379,7 @@ export function MessageBubble({
 
       <div
         className={cn(
-          "relative flex min-w-0 max-w-[84%] flex-col sm:max-w-[68%]",
+          "relative flex min-w-0 max-w-[88%] flex-col sm:max-w-[68%]",
           mine ? "items-end" : "items-start",
         )}
       >

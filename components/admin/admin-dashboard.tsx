@@ -8,6 +8,7 @@ import {
   Crown,
   Eye,
   Inbox,
+  KeyRound,
   Loader2,
   Mail,
   RefreshCw,
@@ -15,6 +16,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -24,6 +26,14 @@ import { SplashLoader } from "@/components/loader";
 import { UserAvatar } from "@/components/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -37,6 +47,7 @@ import type {
   ChatMessage,
   ConversationSummary,
   GodUser,
+  LoginAccount,
   MessageRow,
   Profile,
 } from "@/lib/types";
@@ -77,6 +88,17 @@ export function AdminDashboard() {
   const [allowlistLoading, setAllowlistLoading] = React.useState(false);
   const [newEmail, setNewEmail] = React.useState("");
   const [allowBusy, setAllowBusy] = React.useState(false);
+
+  const [accounts, setAccounts] = React.useState<LoginAccount[]>([]);
+  const [accountsLoading, setAccountsLoading] = React.useState(false);
+  const [accountsError, setAccountsError] = React.useState<string | null>(null);
+  const [newUsername, setNewUsername] = React.useState("");
+  const [accountBusy, setAccountBusy] = React.useState(false);
+  const [deleteTarget, setDeleteTarget] = React.useState<{
+    userId: string;
+    label: string;
+  } | null>(null);
+  const [deleteBusy, setDeleteBusy] = React.useState(false);
 
   const loadVault = React.useCallback(
     async (list: ConversationSummary[]) => {
@@ -155,6 +177,32 @@ export function AdminDashboard() {
     }
   }, [supabase]);
 
+  const loadAccounts = React.useCallback(async () => {
+    setAccountsLoading(true);
+    setAccountsError(null);
+    try {
+      const response = await fetch("/api/admin/users", {
+        cache: "no-store",
+      });
+      const json = (await response.json()) as {
+        accounts?: LoginAccount[];
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(json.error ?? "Could not load login accounts.");
+      }
+      setAccounts(json.accounts ?? []);
+    } catch (cause) {
+      setAccountsError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not load login accounts.",
+      );
+    } finally {
+      setAccountsLoading(false);
+    }
+  }, []);
+
   React.useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -195,13 +243,14 @@ export function AdminDashboard() {
       void loadVault(list);
       void loadUsers();
       void loadAllowlist();
+      void loadAccounts();
     })().catch(() => {
       router.replace("/");
     });
     return () => {
       cancelled = true;
     };
-  }, [router, supabase, loadVault, loadUsers, loadAllowlist]);
+  }, [router, supabase, loadVault, loadUsers, loadAllowlist, loadAccounts]);
 
   if (stage === "loading" || !me) {
     return <SplashLoader label="Opening God Mode" />;
@@ -281,6 +330,61 @@ export function AdminDashboard() {
     }
     setAllowlist((prev) => prev.filter((entry) => entry !== email));
     toast.success(`${email} revoked`);
+  };
+
+  const createAccount = async () => {
+    const username = newUsername
+      .trim()
+      .replace(/^@/, "")
+      .toLowerCase();
+    if (!/^[a-z0-9._]{3,30}$/.test(username)) {
+      toast.error("Use 3–30 lowercase letters, numbers, dots or underscores.");
+      return;
+    }
+    setAccountBusy(true);
+    try {
+      const response = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username }),
+      });
+      const json = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(json.error ?? "Could not create the login account.");
+      }
+      setNewUsername("");
+      await loadAccounts();
+      toast.success(`@${username} added. They sign in at /login.`);
+    } catch (cause) {
+      toast.error(
+        cause instanceof Error
+          ? cause.message
+          : "Could not create the login account.",
+      );
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleteBusy) return;
+    setDeleteBusy(true);
+    try {
+      const response = await fetch(
+        `/api/admin/users?userId=${encodeURIComponent(deleteTarget.userId)}`,
+        { method: "DELETE" },
+      );
+      const json = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(json.error ?? "Could not delete the user.");
+      }
+      window.location.reload();
+    } catch (cause) {
+      toast.error(
+        cause instanceof Error ? cause.message : "Could not delete the user.",
+      );
+      setDeleteBusy(false);
+    }
   };
 
   const filteredUsers = users.filter((user) => {
@@ -476,6 +580,101 @@ export function AdminDashboard() {
               </div>
             </div>
 
+            <div className="mb-4 rounded-xl border border-border bg-black/30 p-3">
+              <div className="flex items-center gap-1.5">
+                <KeyRound className="size-3.5 text-[#7CC0FF]" />
+                <h3 className="text-xs font-semibold">Username logins</h3>
+              </div>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+                Add just a username. They sign in at /login; first time accepts
+                any code (even blank), then they set a passcode.
+              </p>
+              <div className="mt-2 flex gap-2">
+                <Input
+                  value={newUsername}
+                  onChange={(event) => setNewUsername(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void createAccount();
+                  }}
+                  placeholder="@username"
+                  className="h-9 text-xs"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+                <Button
+                  size="sm"
+                  onClick={() => void createAccount()}
+                  disabled={accountBusy || !newUsername.trim()}
+                >
+                  {accountBusy ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <UserPlus className="size-3" />
+                  )}
+                  Add
+                </Button>
+              </div>
+
+              {accountsError ? (
+                <p className="mt-2 rounded-lg border border-[#ff4d4f]/20 bg-[#ff4d4f]/10 px-2 py-1.5 text-[10px] leading-relaxed text-[#ff8a8a]">
+                  {accountsError}
+                </p>
+              ) : accountsLoading ? (
+                <div className="mt-2 space-y-1">
+                  {Array.from({ length: 2 }).map((_, index) => (
+                    <Skeleton key={index} className="h-8 rounded-lg" />
+                  ))}
+                </div>
+              ) : accounts.length === 0 ? (
+                <p className="mt-2 text-[11px] text-white/25">
+                  No username logins yet.
+                </p>
+              ) : (
+                <div className="mt-2 space-y-0.5">
+                  {accounts.map((account) => (
+                    <div
+                      key={account.username}
+                      className="flex items-center gap-2 rounded-lg px-1.5 py-1.5 text-xs hover:bg-white/[0.03]"
+                    >
+                      <UserAvatar
+                        name={
+                          account.profile?.display_name ?? account.username
+                        }
+                        src={account.profile?.avatar_url}
+                        size="xs"
+                      />
+                      <span className="font-medium">@{account.username}</span>
+                      {account.passcodeSet ? (
+                        <Badge variant="success" className="text-[9px]">
+                          passcode set
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary" className="text-[9px]">
+                          first login pending
+                        </Badge>
+                      )}
+                      <span className="ml-auto text-[10px] text-white/25">
+                        {account.profile ? "joined" : "pending"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteTarget({
+                            userId: account.userId,
+                            label: `@${account.username}`,
+                          })
+                        }
+                        className="flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[#ff4d4f]/10 hover:text-[#ff8a8a]"
+                        aria-label={`Delete ${account.username}`}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {usersLoading ? (
               <div className="space-y-2">
                 {Array.from({ length: 4 }).map((_, index) => (
@@ -511,7 +710,10 @@ export function AdminDashboard() {
                         ) : null}
                       </p>
                       <p className="truncate text-[11px] text-muted-foreground">
-                        @{user.username} · {user.email}
+                        @{user.username} ·{" "}
+                        {user.email.endsWith("@scaat-login.invalid")
+                          ? "username login"
+                          : user.email}
                       </p>
                       <p className="text-[10px] text-white/25">
                         Last activity{" "}
@@ -539,6 +741,20 @@ export function AdminDashboard() {
                             : "translate-x-0.5",
                         )}
                       />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeleteTarget({
+                          userId: user.id,
+                          label: `@${user.username}`,
+                        })
+                      }
+                      disabled={user.id === me.id}
+                      className="flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[#ff4d4f]/10 hover:text-[#ff8a8a] disabled:pointer-events-none disabled:opacity-25"
+                      aria-label={`Delete ${user.username}`}
+                    >
+                      <Trash2 className="size-3.5" />
                     </button>
                   </div>
                 ))}
@@ -621,6 +837,45 @@ export function AdminDashboard() {
           </section>
         ) : null}
       </main>
+
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete {deleteTarget?.label}?</DialogTitle>
+            <DialogDescription>
+              This permanently removes the account, profile, chats, messages,
+              reactions, and uploaded media. It cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setDeleteTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => void confirmDelete()}
+              disabled={deleteBusy}
+            >
+              {deleteBusy ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <Trash2 className="size-3" />
+              )}
+              Delete forever
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

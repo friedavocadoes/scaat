@@ -86,7 +86,7 @@ export function MediaTray({
   }, [tab, debounced, isMediaTab, retryToken]);
 
   return (
-    <div className="flex h-[340px] flex-col overflow-hidden rounded-2xl border border-border bg-[#0D0D10] shadow-[0_20px_60px_-20px_rgba(0,0,0,0.95)] sm:h-[380px]">
+    <div className="flex h-[300px] flex-col overflow-hidden rounded-2xl border border-border bg-[#0D0D10] shadow-[0_20px_60px_-20px_rgba(0,0,0,0.95)] sm:h-[380px]">
       <div className="flex items-center justify-between border-b border-border px-2 py-1.5">
         <div className="flex items-center gap-0.5">
           {TABS.map(({ id, label, icon: Icon }) => (

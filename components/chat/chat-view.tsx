@@ -64,11 +64,11 @@ export function ChatView({
       />
       <div aria-hidden className="absolute inset-0 bg-black/50" />
 
-      <header className="relative z-10 flex items-center gap-2.5 border-b border-border/80 bg-black/70 px-3 py-2.5 backdrop-blur-xl sm:px-4">
+      <header className="relative z-10 flex items-center gap-2.5 border-b border-border/80 bg-black/70 px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-xl sm:px-4 md:pt-2.5">
         <button
           type="button"
           onClick={onBack}
-          className="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground md:hidden"
+          className="flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground md:hidden"
           aria-label="Back to inbox"
         >
           <ArrowLeft className="size-5" />
@@ -115,15 +115,15 @@ export function ChatView({
         <button
           type="button"
           onClick={onOpenDetails}
-          className="flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+          className="flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
           aria-label="Chat details"
         >
           <PanelRight className="size-5" />
         </button>
       </header>
 
-      <MessageList />
-      <Composer />
+      <MessageList key={activeConversation.id} />
+      <Composer key={activeConversation.id} />
     </section>
   );
 }

@@ -82,7 +82,7 @@ export function PinInput({
 
   return (
     <div
-      className={cn("flex items-center gap-2", className)}
+      className={cn("flex w-full items-center justify-center gap-2", className)}
       role="group"
       aria-label={ariaLabel}
     >
@@ -104,7 +104,7 @@ export function PinInput({
           aria-label={`${ariaLabel} digit ${index + 1}`}
           aria-invalid={invalid || undefined}
           className={cn(
-            "h-12 w-11 rounded-xl border border-border bg-[#0B0B0D] text-center font-mono text-lg text-foreground outline-none transition-all focus:border-[#3797F0]/70 focus:ring-2 focus:ring-[#3797F0]/25 disabled:opacity-50",
+            "h-12 min-w-0 max-w-11 flex-1 rounded-xl border border-border bg-[#0B0B0D] text-center font-mono text-lg text-foreground outline-none transition-all focus:border-[#3797F0]/70 focus:ring-2 focus:ring-[#3797F0]/25 disabled:opacity-50",
             invalid && "border-[#ff4d4f]/60",
           )}
         />

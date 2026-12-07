@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { Lock } from "lucide-react";
 
 import { ScaatLogo } from "@/components/ScaatLogo";
@@ -68,7 +69,7 @@ export function AuthScreen({ error }: { error?: string | null }) {
         }}
       />
 
-      <header className="relative z-10 flex items-center justify-between px-5 py-5 sm:px-8">
+      <header className="relative z-10 flex items-center justify-between px-5 pb-5 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-8">
         <div className="flex items-center gap-2.5">
           <ScaatLogo size="sm" />
           <Wordmark className="text-lg" />
@@ -104,6 +105,13 @@ export function AuthScreen({ error }: { error?: string | null }) {
             {message}
           </p>
         ) : null}
+
+        <Link
+          href="/login"
+          className="mt-3 text-[11px] text-zinc-500 underline-offset-2 transition-colors hover:text-zinc-300 hover:underline"
+        >
+          or sign in with a username + code
+        </Link>
 
         <p className="mt-5 max-w-xs text-xs text-zinc-500 text-center leading-relaxed">
           invite only, send me a mail, nah i dont check emails text me on

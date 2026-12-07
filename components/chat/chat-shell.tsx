@@ -73,7 +73,7 @@ function ChatShellInner({
   };
 
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-black text-foreground">
+    <div className="flex h-dvh w-full touch-manipulation overflow-hidden bg-black text-foreground [-webkit-tap-highlight-color:transparent]">
       <aside
         className={cn(
           "h-full w-full shrink-0 md:block md:w-[360px] md:border-r md:border-border",
@@ -89,17 +89,16 @@ function ChatShellInner({
 
       <main
         className={cn(
-          "relative h-full min-w-0 flex-1",
+          "relative h-full min-w-0 flex-1 overflow-hidden",
           activeId ? "flex" : "hidden md:flex",
         )}
       >
         {activeId ? (
           <motion.div
-            key={activeId}
             initial={isMobile ? { x: "100%" } : false}
             animate={{ x: 0 }}
             transition={{ type: "spring", stiffness: 420, damping: 40 }}
-            className="flex h-full w-full"
+            className="flex h-full w-full min-w-0"
           >
             <ChatView
               onOpenDetails={() => setDetailsFor(activeId)}

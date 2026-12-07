@@ -184,3 +184,19 @@ body {
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+button,
+a {
+  touch-action: manipulation;
+}
+
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) {
+    /* iOS zooms the page when focusing a control below 16px. */
+    input:not([type="checkbox"]):not([type="radio"]),
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+}

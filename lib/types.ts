@@ -29,6 +29,20 @@ export type GodUser = {
   last_sign_in_at: string | null;
 };
 
+export type LoginAccount = {
+  username: string;
+  userId: string;
+  email: string;
+  passcodeSet: boolean;
+  createdAt: string;
+  profile: {
+    id: string;
+    display_name: string;
+    avatar_url: string | null;
+    is_hidden: boolean;
+  } | null;
+};
+
 export type KeyMaterial = {
   encrypted_private_key: string | null;
   key_salt: string | null;

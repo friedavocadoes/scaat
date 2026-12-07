@@ -6,12 +6,13 @@ import { TerminalSquare } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 import { AuthScreen } from "@/components/auth/auth-screen";
 import { InviteOnlyScreen } from "@/components/auth/invite-only-screen";
+import { LoginPasscodeScreen } from "@/components/auth/login-passcode-screen";
 import { PinUnlockScreen } from "@/components/auth/pin-unlock-screen";
 import { ChatShell } from "@/components/chat/chat-shell";
 import { SplashLoader } from "@/components/loader";
 import { OnboardingScreen } from "@/components/onboarding/onboarding-screen";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { fetchProfile, isMyEmailAllowed } from "@/lib/chat-api";
+import { fetchProfile, getMyLoginState, isMyEmailAllowed } from "@/lib/chat-api";
 import { clearIdentityKey, getCachedIdentityKey } from "@/lib/idb";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/types";
@@ -20,7 +21,8 @@ type AppState =
   | { stage: "loading" }
   | { stage: "signed_out"; error?: string | null }
   | { stage: "invite_only" }
-  | { stage: "onboarding"; userId: string; email: string }
+  | { stage: "onboarding"; userId: string; email: string; reservedUsername?: string | null }
+  | { stage: "passcode_setup"; username: string }
   | { stage: "locked"; profile: Profile }
   | { stage: "ready"; profile: Profile; privateKey: CryptoKey };
 
@@ -101,6 +103,16 @@ export function AppRoot() {
           return;
         }
 
+        const loginState = await getMyLoginState(supabase);
+        if (cancelled) return;
+        if (loginState && !loginState.hasPasscode) {
+          setState({
+            stage: "passcode_setup",
+            username: loginState.username,
+          });
+          return;
+        }
+
         const profile = await fetchProfile(supabase, user.id);
         if (cancelled) return;
         if (!profile || !profile.public_key) {
@@ -108,6 +120,7 @@ export function AppRoot() {
             stage: "onboarding",
             userId: user.id,
             email: user.email ?? "",
+            reservedUsername: loginState?.username ?? null,
           });
           return;
         }
@@ -191,6 +204,7 @@ export function AppRoot() {
           <OnboardingScreen
             userId={state.userId}
             email={state.email}
+            reservedUsername={state.reservedUsername}
             onSignOut={() => void handleSignOut()}
             onComplete={(profile, privateKey) =>
               setState({ stage: "ready", profile, privateKey })
@@ -206,6 +220,15 @@ export function AppRoot() {
             onUnlocked={(privateKey) =>
               setState({ stage: "ready", profile: state.profile, privateKey })
             }
+          />
+        );
+        break;
+      case "passcode_setup":
+        content = (
+          <LoginPasscodeScreen
+            username={state.username}
+            onDone={() => window.location.reload()}
+            onSignOut={() => void handleSignOut()}
           />
         );
         break;

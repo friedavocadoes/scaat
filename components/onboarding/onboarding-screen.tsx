@@ -22,6 +22,7 @@ import {
 } from "@/lib/crypto";
 import { cacheIdentityKey } from "@/lib/idb";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 import type { Profile } from "@/lib/types";
 
 const USERNAME_PATTERN = /^[a-z0-9._]{3,30}$/;
@@ -29,17 +30,19 @@ const USERNAME_PATTERN = /^[a-z0-9._]{3,30}$/;
 export function OnboardingScreen({
   userId,
   email,
+  reservedUsername,
   onComplete,
   onSignOut,
 }: {
   userId: string;
   email: string;
+  reservedUsername?: string | null;
   onComplete: (profile: Profile, privateKey: CryptoKey) => void;
   onSignOut: () => void;
 }) {
   const [avatarFile, setAvatarFile] = React.useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = React.useState<string | null>(null);
-  const [username, setUsername] = React.useState("");
+  const [username, setUsername] = React.useState(reservedUsername ?? "");
   const [displayName, setDisplayName] = React.useState("");
   const [pin, setPin] = React.useState("");
   const [confirmPin, setConfirmPin] = React.useState("");
@@ -215,22 +218,30 @@ export function OnboardingScreen({
                 </span>
                 <Input
                   value={username}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    if (reservedUsername) return;
                     setUsername(
                       event.target.value
                         .toLowerCase()
                         .replace(/\s+/g, "")
                         .replace(/[^a-z0-9._]/g, "")
                         .slice(0, 30),
-                    )
-                  }
+                    );
+                  }}
+                  readOnly={Boolean(reservedUsername)}
                   placeholder="yourhandle"
-                  className="pl-8"
+                  className={cn("pl-8", reservedUsername && "opacity-80")}
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
                 />
               </div>
+              {reservedUsername ? (
+                <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                  <Lock className="size-3" />
+                  Reserved for you by the creator.
+                </span>
+              ) : null}
               {username && !usernameValid ? (
                 <span className="text-[11px] text-[#ff8a8a]">
                   3–30 characters: lowercase letters, numbers, dots or
@@ -298,7 +309,10 @@ export function OnboardingScreen({
           <div className="mt-4 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
             <span className="flex min-w-0 items-center gap-1.5">
               <UserRound className="size-3 shrink-0" />
-              <span className="truncate">Signed in as {email}</span>
+              <span className="truncate">
+                Signed in as{" "}
+                {reservedUsername ? `@${reservedUsername}` : email}
+              </span>
             </span>
             <button
               type="button"
