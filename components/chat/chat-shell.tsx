@@ -102,6 +102,7 @@ function ChatShellInner({
             className="flex h-full w-full min-w-0"
           >
             <ChatView
+              key={activeId}
               onOpenDetails={() =>
                 setDetailsFor((current) =>
                   current === activeId ? null : activeId,

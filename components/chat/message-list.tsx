@@ -35,9 +35,16 @@ export function MessageList() {
     isGodAdmin,
   } = useChat();
 
+  const conversationId = activeConversation?.id ?? null;
+
   const visibleMessages = React.useMemo(
-    () => messages.filter((message) => isGodAdmin || !message.is_unsent),
-    [messages, isGodAdmin],
+    () =>
+      messages.filter(
+        (message) =>
+          message.conversation_id === conversationId &&
+          (isGodAdmin || !message.is_unsent),
+      ),
+    [messages, conversationId, isGodAdmin],
   );
 
   const scrollRef = React.useRef<HTMLDivElement>(null);
@@ -63,8 +70,6 @@ export function MessageList() {
     }, 6000);
     return () => clearTimeout(timer);
   }, [loadingMessages, reloadActiveMessages]);
-
-  const conversationId = activeConversation?.id ?? null;
 
   const scrollToBottom = React.useCallback((behavior: ScrollBehavior) => {
     const element = scrollRef.current;

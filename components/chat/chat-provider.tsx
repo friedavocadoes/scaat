@@ -585,7 +585,9 @@ export function ChatProvider({
 
   const loadOlder = React.useCallback(async () => {
     const conversationId = activeIdRef.current;
-    const oldest = messagesRef.current[0];
+    const oldest = messagesRef.current.find(
+      (message) => message.conversation_id === conversationId,
+    );
     if (!conversationId || !oldest || loadingOlderRef.current) return;
     const roomKey =
       conversationsRef.current.find((c) => c.id === conversationId)?.roomKey ??
@@ -609,6 +611,7 @@ export function ChatProvider({
       const decrypted = await Promise.all(
         rows.map((row) => decryptMessageRow(row, roomKey)),
       );
+      if (activeIdRef.current !== conversationId) return;
       setMessages((prev) => sortMessages([...decrypted, ...prev]));
       setHasMoreMessages(rows.length === 100);
     } catch (cause) {
@@ -617,7 +620,7 @@ export function ChatProvider({
       );
     } finally {
       loadingOlderRef.current = false;
-      setLoadingOlder(false);
+      if (activeIdRef.current === conversationId) setLoadingOlder(false);
     }
   }, [supabase]);
 
