@@ -20,6 +20,7 @@ import {
   memberName,
 } from "@/lib/chat-utils";
 import { cn, formatDayLabel } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 
 export function MessageList() {
   const {
@@ -106,6 +107,7 @@ export function MessageList() {
   };
 
   const jumpToMessage = (id: string) => {
+    haptics.light();
     const element = messageRefs.current.get(id);
     if (!element) {
       toast("That message is outside the loaded history.");
@@ -119,6 +121,7 @@ export function MessageList() {
   };
 
   const handleLoadOlder = async () => {
+    haptics.light();
     const element = scrollRef.current;
     const previousHeight = element?.scrollHeight ?? 0;
     const previousTop = element?.scrollTop ?? 0;
@@ -227,7 +230,10 @@ export function MessageList() {
               <div className="flex justify-center pt-1">
                 <button
                   type="button"
-                  onClick={reloadActiveMessages}
+                  onClick={() => {
+                    haptics.light();
+                    reloadActiveMessages();
+                  }}
                   className="rounded-full border border-border bg-black/30 px-3 py-1.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
                 >
                   Taking a while? Retry
@@ -380,7 +386,10 @@ export function MessageList() {
       {showJump ? (
         <button
           type="button"
-          onClick={() => scrollToBottom("smooth")}
+          onClick={() => {
+            haptics.light();
+            scrollToBottom("smooth");
+          }}
           className="absolute bottom-3 right-4 z-10 flex size-9 items-center justify-center rounded-full border border-border bg-[#17171A]/90 text-foreground shadow-xl backdrop-blur transition-transform hover:scale-105"
           aria-label="Jump to latest message"
         >

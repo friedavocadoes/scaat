@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PinInput } from "@/components/ui/pin-input";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { haptics } from "@/lib/haptics";
 
 const USERNAME_PATTERN = /^[a-z0-9._]{3,30}$/;
 
@@ -47,6 +48,7 @@ export function UsernameLogin() {
   const submit = async (event?: React.FormEvent) => {
     event?.preventDefault();
     if (!usernameValid || busy) return;
+    haptics.light();
     setBusy(true);
     setError(null);
     try {
@@ -70,11 +72,14 @@ export function UsernameLogin() {
       });
       if (verifyError) throw verifyError;
       if (json.firstTime) {
+        haptics.success();
         setPendingUsername(username);
       } else {
+        haptics.success();
         router.push("/");
       }
     } catch (cause) {
+      haptics.error();
       setError(
         cause instanceof Error ? cause.message : "Could not sign you in.",
       );
@@ -189,6 +194,7 @@ export function UsernameLogin() {
 
           <Link
             href="/"
+            onClick={() => haptics.light()}
             className="mt-5 inline-flex items-center gap-1.5 text-[11px] text-zinc-500 transition-colors hover:text-zinc-300"
           >
             <ArrowLeft className="size-3" />

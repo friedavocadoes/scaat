@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useChat } from "@/components/chat/chat-provider";
 import type { Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 
 export function UserSearch({
   selectedIds,
@@ -100,7 +101,10 @@ export function UserSearch({
                 <button
                   key={profile.id}
                   type="button"
-                  onClick={() => onToggle(profile)}
+                  onClick={() => {
+                    haptics.selection();
+                    onToggle(profile);
+                  }}
                   className={cn(
                     "flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-white/[0.05]",
                     selected && "bg-white/[0.05]",

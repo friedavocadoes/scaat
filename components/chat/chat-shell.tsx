@@ -14,6 +14,7 @@ import { Sidebar } from "@/components/chat/sidebar";
 import { Button } from "@/components/ui/button";
 import type { Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 function EmptyState({ onNewChat }: { onNewChat: () => void }) {
@@ -63,6 +64,7 @@ function ChatShellInner({
   }, [activeId, openConversation]);
 
   const handleBack = () => {
+    haptics.light();
     if (
       window.matchMedia("(max-width: 767px)").matches &&
       window.history.state?.scaatChat
@@ -103,11 +105,12 @@ function ChatShellInner({
           >
             <ChatView
               key={activeId}
-              onOpenDetails={() =>
+              onOpenDetails={() => {
+                haptics.light();
                 setDetailsFor((current) =>
                   current === activeId ? null : activeId,
-                )
-              }
+                );
+              }}
               onBack={handleBack}
             />
           </motion.div>

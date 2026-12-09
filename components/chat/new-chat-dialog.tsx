@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { uploadCompressedImage } from "@/lib/chat-api";
 import type { Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 
 export function NewChatDialog({
   open,
@@ -136,6 +137,7 @@ export function NewChatDialog({
               key={tab.id}
               type="button"
               onClick={() => {
+                haptics.light();
                 setMode(tab.id);
                 setSelected([]);
                 setError(null);
@@ -176,6 +178,7 @@ export function NewChatDialog({
                 accept="image/*"
                 className="hidden"
                 onChange={(event) => {
+                  haptics.light();
                   selectAvatar(event.target.files?.[0] ?? null);
                   event.target.value = "";
                 }}

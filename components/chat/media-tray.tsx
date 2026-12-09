@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MediaItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 
 export type TrayTab = "emoji" | "gif" | "sticker";
 
@@ -93,7 +94,10 @@ export function MediaTray({
             <button
               key={id}
               type="button"
-              onClick={() => onTabChange(id)}
+              onClick={() => {
+                haptics.selection();
+                onTabChange(id);
+              }}
               className={cn(
                 "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
                 tab === id

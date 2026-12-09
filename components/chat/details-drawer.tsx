@@ -37,6 +37,7 @@ import {
 import type { ConversationMember, Profile } from "@/lib/types";
 import { WALLPAPER_PRESETS } from "@/lib/wallpapers";
 import { cn } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 
 export function DetailsDrawer({
   open,
@@ -77,6 +78,7 @@ export function DetailsDrawer({
   const groupNameInputRef = React.useRef<HTMLInputElement>(null);
 
   const handleClose = () => {
+    haptics.light();
     setNicknameTarget(null);
     setAddOpen(false);
     setLeaveOpen(false);
@@ -289,6 +291,7 @@ export function DetailsDrawer({
                     accept="image/*"
                     className="hidden"
                     onChange={(event) => {
+                      haptics.light();
                       const file = event.target.files?.[0];
                       if (file) void uploadGroupAvatar(file);
                       event.target.value = "";
@@ -400,6 +403,7 @@ export function DetailsDrawer({
                 accept="image/*"
                 className="hidden"
                 onChange={(event) => {
+                  haptics.light();
                   const file = event.target.files?.[0];
                   if (file) void uploadWallpaper(file);
                   event.target.value = "";
@@ -416,7 +420,10 @@ export function DetailsDrawer({
               {activeConversation.is_group ? (
                 <button
                   type="button"
-                  onClick={() => setAddOpen(true)}
+                  onClick={() => {
+                    haptics.light();
+                    setAddOpen(true);
+                  }}
                   className="flex items-center gap-1 text-[10px] text-[#7CC0FF] hover:underline"
                 >
                   <Plus className="size-3" /> Add
@@ -457,7 +464,10 @@ export function DetailsDrawer({
                   </div>
                   <button
                     type="button"
-                    onClick={() => openNickname(member)}
+                    onClick={() => {
+                      haptics.light();
+                      openNickname(member);
+                    }}
                     className="flex size-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
                     aria-label={`Edit nickname for ${memberName(member)}`}
                   >

@@ -1,54 +1,47 @@
-type HapticKind = "light" | "medium" | "success" | "notification";
+import { haptic, type HapticInput } from "vibration";
 
-const VIBRATION_PATTERNS: Record<HapticKind, number | number[]> = {
-  light: 10,
-  medium: 20,
-  success: [10, 40, 10],
-  notification: [15, 30, 15],
+export type HapticName =
+  | "selection"
+  | "light"
+  | "medium"
+  | "heavy"
+  | "success"
+  | "warning"
+  | "error"
+  | "notification";
+
+const HAPTIC_PRESETS: Record<HapticName, HapticInput> = {
+  selection: "selection",
+  light: "light",
+  medium: "medium",
+  heavy: "heavy",
+  success: "success",
+  warning: "warning",
+  error: "error",
+  notification: "nudge",
 };
 
-/** iOS Safari in any browser engine that is still WebKit under the hood. */
-export function isIosWebkit() {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent;
-  const isIos =
-    /iPad|iPhone|iPod/.test(ua) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const isWebKit =
-    /WebKit/.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
-  return isIos && isWebKit;
+function play(name: HapticName): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return haptic(HAPTIC_PRESETS[name]);
+  } catch {
+    return false;
+  }
 }
 
 /**
- * iOS Safari ignores navigator.vibrate(). Toggling a hidden
- * <input type="checkbox" switch> inside a user gesture can drive the Taptic
- * Engine on iOS 17.4+. The element is mounted by <HapticsSwitch />.
+ * Unified haptic vocabulary. `vibration` handles Android's Vibration API and
+ * the iOS Safari switch/relay workaround (including iOS 26.5+), where haptics
+ * must originate inside a real tap handler.
  */
-function pulseIosSwitch() {
-  if (typeof document === "undefined") return;
-  const element = document.getElementById(
-    "scaat-haptics-switch",
-  ) as HTMLInputElement | null;
-  if (!element) return;
-  element.checked = !element.checked;
-}
-
-function fire(kind: HapticKind) {
-  if (typeof window === "undefined") return;
-  if (isIosWebkit()) {
-    pulseIosSwitch();
-    return;
-  }
-  try {
-    navigator.vibrate?.(VIBRATION_PATTERNS[kind]);
-  } catch {
-    // Haptics are a progressive enhancement.
-  }
-}
-
 export const haptics = {
-  light: () => fire("light"),
-  medium: () => fire("medium"),
-  success: () => fire("success"),
-  notification: () => fire("notification"),
+  selection: () => play("selection"),
+  light: () => play("light"),
+  medium: () => play("medium"),
+  heavy: () => play("heavy"),
+  success: () => play("success"),
+  warning: () => play("warning"),
+  error: () => play("error"),
+  notification: () => play("notification"),
 };

@@ -52,6 +52,7 @@ import type {
   Profile,
 } from "@/lib/types";
 import { cn, formatRelativeTime } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 
 type Tab = "vault" | "users" | "allowlist";
 
@@ -268,10 +269,12 @@ export function AdminDashboard() {
     setUnsent((prev) =>
       prev.filter((entry) => entry.message.id !== item.message.id),
     );
+    haptics.success();
     toast.success("Message restored for everyone");
   };
 
   const toggleHidden = async (user: GodUser) => {
+    haptics.light();
     const next = !user.is_hidden;
     const { error } = await supabase
       .from("profiles")
@@ -309,6 +312,7 @@ export function AdminDashboard() {
       setAllowlist((prev) =>
         Array.from(new Set([...prev, email])).sort(),
       );
+      haptics.success();
       toast.success(`${email} can now sign in`);
     } catch (cause) {
       toast.error(
@@ -320,6 +324,7 @@ export function AdminDashboard() {
   };
 
   const removeEmail = async (email: string) => {
+    haptics.medium();
     const { error } = await supabase
       .from("allowed_emails")
       .delete()
@@ -354,6 +359,7 @@ export function AdminDashboard() {
       }
       setNewUsername("");
       await loadAccounts();
+      haptics.success();
       toast.success(`@${username} added. They sign in at /login.`);
     } catch (cause) {
       toast.error(
@@ -368,6 +374,7 @@ export function AdminDashboard() {
 
   const confirmDelete = async () => {
     if (!deleteTarget || deleteBusy) return;
+    haptics.error();
     setDeleteBusy(true);
     try {
       const response = await fetch(
@@ -459,7 +466,10 @@ export function AdminDashboard() {
             <button
               key={id}
               type="button"
-              onClick={() => setTab(id)}
+              onClick={() => {
+                haptics.light();
+                setTab(id);
+              }}
               className={cn(
                 "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-medium transition-colors sm:text-xs",
                 tab === id

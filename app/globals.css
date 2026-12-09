@@ -196,6 +196,12 @@ a {
   touch-action: manipulation;
 }
 
+/* iOS 26.5+ can only carry a haptic when the tap lands on the button itself. */
+button svg,
+button img {
+  pointer-events: none;
+}
+
 @supports (-webkit-touch-callout: none) {
   @media (max-width: 767px) {
     /* iOS zooms the page when focusing a control below 16px. */

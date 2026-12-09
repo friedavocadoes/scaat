@@ -30,6 +30,7 @@ import {
   senderDisplayName,
 } from "@/lib/chat-utils";
 import { cn, formatRelativeTime, truncate } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 
 export function Sidebar({
   onNewChat,
@@ -88,6 +89,7 @@ export function Sidebar({
           {isGodAdmin ? (
             <Link
               href="/admin"
+              onClick={() => haptics.medium()}
               title="God Mode"
               className="flex items-center gap-1 rounded-full border border-amber-400/20 bg-amber-400/[0.06] px-2 py-1 text-[10px] font-medium text-amber-200/80 transition-colors hover:bg-amber-400/10"
             >
@@ -99,6 +101,7 @@ export function Sidebar({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
+              onClick={() => haptics.light()}
               className="rounded-full outline-none ring-offset-2 ring-offset-black transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-[#3797F0]/60"
               aria-label="Your profile"
             >
@@ -148,7 +151,10 @@ export function Sidebar({
         </div>
         <button
           type="button"
-          onClick={onNewChat}
+          onClick={() => {
+            haptics.light();
+            onNewChat();
+          }}
           className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-[#121215] text-foreground transition-colors hover:bg-white/[0.06]"
           aria-label="New message"
         >
@@ -231,7 +237,10 @@ export function Sidebar({
                 <button
                   key={conversation.id}
                   type="button"
-                  onClick={() => openConversation(conversation.id)}
+                  onClick={() => {
+                    haptics.light();
+                    openConversation(conversation.id);
+                  }}
                   className={cn(
                     "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-white/[0.04]",
                     activeId === conversation.id && "bg-white/[0.06]",

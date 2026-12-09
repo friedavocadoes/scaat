@@ -754,6 +754,7 @@ export function ChatProvider({
 
   const unsendMessage = React.useCallback(
     async (message: ChatMessage) => {
+      haptics.medium();
       const stamp = new Date().toISOString();
       setMessages((prev) =>
         prev.map((m) =>
@@ -801,6 +802,7 @@ export function ChatProvider({
 
   const restoreMessage = React.useCallback(
     async (message: ChatMessage) => {
+      haptics.success();
       setMessages((prev) =>
         prev.map((m) =>
           m.id === message.id
@@ -836,6 +838,7 @@ export function ChatProvider({
 
   const nukeMessage = React.useCallback(
     async (message: ChatMessage) => {
+      haptics.error();
       const { error } = await supabase
         .from("messages")
         .delete()
@@ -857,6 +860,7 @@ export function ChatProvider({
   const createDm = React.useCallback(
     async (profile: Profile) => {
       const id = await createDirectConversation(supabase, me, profile);
+      haptics.success();
       await refreshConversations();
       return id;
     },
@@ -872,6 +876,7 @@ export function ChatProvider({
         groupName,
         groupAvatar,
       );
+      haptics.success();
       await refreshConversations();
       return id;
     },
@@ -896,6 +901,7 @@ export function ChatProvider({
         targetDisplayName:
           target?.nickname ?? target?.profile?.display_name ?? "member",
       });
+      haptics.success();
       await refreshConversations();
     },
     [supabase, me.id, refreshConversations],
@@ -923,6 +929,7 @@ export function ChatProvider({
           // The wallpaper itself was saved; the event message is optional.
         }
       }
+      haptics.light();
       await refreshConversations();
     },
     [supabase, me.id, refreshConversations],
@@ -948,6 +955,7 @@ export function ChatProvider({
           // Optional event message.
         }
       }
+      haptics.success();
       await refreshConversations();
     },
     [supabase, me.id, refreshConversations],
@@ -966,6 +974,7 @@ export function ChatProvider({
         profiles,
         me.id,
       );
+      haptics.success();
       await refreshConversations();
     },
     [supabase, me.id, refreshConversations],
@@ -974,6 +983,7 @@ export function ChatProvider({
   const leaveChat = React.useCallback(async () => {
     const conversationId = activeIdRef.current;
     if (!conversationId) return;
+    haptics.heavy();
     const conversation = conversationsRef.current.find(
       (c) => c.id === conversationId,
     );

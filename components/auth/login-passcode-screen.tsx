@@ -7,6 +7,7 @@ import { ScaatLogo } from "@/components/ScaatLogo";
 import { Button } from "@/components/ui/button";
 import { PinInput } from "@/components/ui/pin-input";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { haptics } from "@/lib/haptics";
 
 export function LoginPasscodeScreen({
   username,
@@ -27,6 +28,7 @@ export function LoginPasscodeScreen({
 
   const save = async () => {
     if (!valid) return;
+    haptics.light();
     setBusy(true);
     setError(null);
     try {
@@ -36,8 +38,10 @@ export function LoginPasscodeScreen({
         { p_code: passcode },
       );
       if (rpcError) throw rpcError;
+      haptics.success();
       onDone();
     } catch (cause) {
+      haptics.error();
       setError(
         cause instanceof Error
           ? cause.message
@@ -114,7 +118,10 @@ export function LoginPasscodeScreen({
 
         <button
           type="button"
-          onClick={onSignOut}
+          onClick={() => {
+            haptics.medium();
+            onSignOut();
+          }}
           className="mt-4 inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
         >
           <LogOut className="size-3" />

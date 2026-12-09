@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 
 type PinInputProps = {
   value: string;
@@ -35,6 +36,7 @@ export function PinInput({
   );
 
   const commit = (next: string[]) => {
+    haptics.selection();
     setCells(next);
     const joined = next.join("");
     onChange(joined);

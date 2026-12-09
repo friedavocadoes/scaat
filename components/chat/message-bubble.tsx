@@ -159,6 +159,7 @@ export function MessageBubble({
   }, [message, setReplyTo]);
 
   const copyMessage = React.useCallback(async () => {
+    haptics.light();
     const text =
       message.payload?.text ?? message.payload?.mediaUrl ?? "";
     if (!text) {
@@ -224,7 +225,10 @@ export function MessageBubble({
   const quote = message.reply_to_id ? (
     <button
       type="button"
-      onClick={() => onJumpTo(message.reply_to_id as string)}
+      onClick={() => {
+        haptics.light();
+        onJumpTo(message.reply_to_id as string);
+      }}
       className="mb-1.5 flex w-full items-start gap-2 overflow-hidden rounded-lg border-l-2 border-white/25 bg-black/25 px-2 py-1 text-left transition-colors hover:bg-black/40"
     >
       <div className="min-w-0 flex-1">
@@ -308,7 +312,10 @@ export function MessageBubble({
           message.is_unsent &&
             "rounded-2xl border border-dashed border-amber-400/30 p-2 opacity-70",
         )}
-        onClick={() => onOpenMedia(message.payload!.mediaUrl!)}
+        onClick={() => {
+        haptics.light();
+        onOpenMedia(message.payload!.mediaUrl!);
+      }}
         title="Sticker"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -421,8 +428,8 @@ export function MessageBubble({
 
         <motion.div
           drag="x"
-          dragConstraints={{ left: -72, right: 0 }}
-          dragElastic={0.18}
+          dragConstraints={{ left: 0, right: 72 }}
+          dragElastic={{ left: 0, right: 0.18 }}
           dragSnapToOrigin
           onDragStart={() => {
             dragOccurred.current = true;
@@ -431,14 +438,17 @@ export function MessageBubble({
             clearPress();
           }}
           onDrag={(_, info) => {
-            if (!replyThresholdFired.current && info.offset.x < -44) {
+            if (!replyThresholdFired.current && info.offset.x > 44) {
               replyThresholdFired.current = true;
               haptics.medium();
             }
           }}
           onDragEnd={(_, info) => {
             setDragging(false);
-            if (info.offset.x < -44) beginReply();
+            if (info.offset.x > 44) {
+              haptics.success();
+              beginReply();
+            }
           }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -463,7 +473,7 @@ export function MessageBubble({
         >
           <div
             aria-hidden
-            className="pointer-events-none absolute right-0 top-1/2 -z-10 flex -translate-y-1/2 items-center justify-center"
+            className="pointer-events-none absolute left-0 top-1/2 -z-10 flex -translate-y-1/2 items-center justify-center"
           >
             <span
               className={cn(
@@ -505,6 +515,7 @@ export function MessageBubble({
                   <PopoverTrigger asChild>
                     <button
                       type="button"
+                      onClick={() => haptics.light()}
                       className="flex items-center gap-1 rounded-full border border-border bg-[#141417] px-1.5 py-0.5 text-[11px] shadow-md transition-transform hover:scale-105"
                       title={users.map(nameForUser).join(", ")}
                     >
@@ -572,6 +583,7 @@ export function MessageBubble({
                       key={emoji}
                       type="button"
                       onClick={() => {
+                        haptics.selection();
                         void react(message, emoji);
                         setReactionOpen(false);
                       }}
@@ -600,6 +612,7 @@ export function MessageBubble({
                           perLine={7}
                           maxFrequentRows={0}
                           onSelect={(emoji) => {
+                            haptics.selection();
                             void react(message, emoji);
                             setPickerOpen(false);
                             setReactionOpen(false);
@@ -611,6 +624,7 @@ export function MessageBubble({
                   {moreMenu(
                     <button
                       type="button"
+                      onClick={() => haptics.light()}
                       className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground"
                       aria-label="Message options"
                     >
@@ -632,7 +646,10 @@ export function MessageBubble({
         >
           <button
             type="button"
-            onClick={() => setReactionOpen((open) => !open)}
+            onClick={() => {
+              haptics.light();
+              setReactionOpen((open) => !open);
+            }}
             className="flex size-7 items-center justify-center rounded-full bg-[#17171A] text-muted-foreground shadow transition-colors hover:text-foreground"
             aria-label="React"
           >
@@ -641,7 +658,10 @@ export function MessageBubble({
           {!message.is_unsent ? (
             <button
               type="button"
-              onClick={beginReply}
+              onClick={() => {
+                haptics.light();
+                beginReply();
+              }}
               className="flex size-7 items-center justify-center rounded-full bg-[#17171A] text-muted-foreground shadow transition-colors hover:text-foreground"
               aria-label="Reply"
             >
@@ -651,6 +671,7 @@ export function MessageBubble({
           {moreMenu(
             <button
               type="button"
+              onClick={() => haptics.light()}
               className="flex size-7 items-center justify-center rounded-full bg-[#17171A] text-muted-foreground shadow transition-colors hover:text-foreground"
               aria-label="More options"
             >

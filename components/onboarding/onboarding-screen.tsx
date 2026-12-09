@@ -23,6 +23,7 @@ import {
 import { cacheIdentityKey } from "@/lib/idb";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 import type { Profile } from "@/lib/types";
 
 const USERNAME_PATTERN = /^[a-z0-9._]{3,30}$/;
@@ -119,8 +120,10 @@ export function OnboardingScreen({
       await cacheIdentityKey(userId, hardenedKey).catch(() => undefined);
       const profile = await fetchProfile(supabase, userId);
       if (!profile) throw new Error("Profile was created but could not be loaded.");
+      haptics.success();
       onComplete(profile, hardenedKey);
     } catch (cause) {
+      haptics.error();
       const message =
         cause instanceof Error ? cause.message : "Setup failed. Try again.";
       setError(
@@ -188,6 +191,7 @@ export function OnboardingScreen({
               accept="image/*"
               className="hidden"
               onChange={(event) => {
+                haptics.light();
                 selectAvatar(event.target.files?.[0] ?? null);
                 event.target.value = "";
               }}
@@ -316,7 +320,10 @@ export function OnboardingScreen({
             </span>
             <button
               type="button"
-              onClick={onSignOut}
+              onClick={() => {
+                haptics.medium();
+                onSignOut();
+              }}
               className="transition-colors hover:text-foreground"
             >
               Sign out

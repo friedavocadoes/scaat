@@ -23,6 +23,7 @@ import {
 } from "@/lib/chat-api";
 import type { Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 
 const USERNAME_PATTERN = /^[a-z0-9._]{3,30}$/;
 
@@ -82,9 +83,11 @@ export function ProfileDialog({
       });
       const profile = await fetchProfile(supabase, me.id);
       if (profile) onUpdated(profile);
+      haptics.success();
       toast.success("Profile updated");
       onOpenChange(false);
     } catch (cause) {
+      haptics.error();
       const message =
         cause instanceof Error ? cause.message : "Could not save profile.";
       setError(
@@ -130,6 +133,7 @@ export function ProfileDialog({
             accept="image/*"
             className="hidden"
             onChange={(event) => {
+              haptics.light();
               selectAvatar(event.target.files?.[0] ?? null);
               event.target.value = "";
             }}
@@ -191,7 +195,10 @@ export function ProfileDialog({
               role="switch"
               aria-checked={isHidden}
               aria-label="Stealth mode"
-              onClick={() => setIsHidden((value) => !value)}
+              onClick={() => {
+                haptics.light();
+                setIsHidden((value) => !value);
+              }}
               className={cn(
                 "relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors",
                 isHidden ? "bg-[#3797F0]" : "bg-white/10",

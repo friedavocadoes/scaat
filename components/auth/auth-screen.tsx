@@ -7,6 +7,7 @@ import { Lock } from "lucide-react";
 import { ScaatLogo } from "@/components/ScaatLogo";
 import { Wordmark } from "@/components/brand";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { haptics } from "@/lib/haptics";
 
 function GoogleIcon() {
   return (
@@ -36,6 +37,7 @@ export function AuthScreen({ error }: { error?: string | null }) {
   const [localError, setLocalError] = React.useState<string | null>(null);
 
   async function signInWithGoogle() {
+    haptics.light();
     setLocalError(null);
     setLoading(true);
     try {
@@ -108,6 +110,7 @@ export function AuthScreen({ error }: { error?: string | null }) {
 
         <Link
           href="/login"
+          onClick={() => haptics.light()}
           className="mt-3 text-[11px] text-zinc-500 underline-offset-2 transition-colors hover:text-zinc-300 hover:underline"
         >
           or sign in with a username + code

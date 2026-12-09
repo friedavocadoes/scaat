@@ -15,7 +15,8 @@ import { useChat } from "@/components/chat/chat-provider";
 import { MediaTray, type TrayTab } from "@/components/chat/media-tray";
 import { uploadCompressedImage } from "@/lib/chat-api";
 import { getImageAspectRatio } from "@/lib/media";
-import { haptics, isIosWebkit } from "@/lib/haptics";
+import { haptics } from "@/lib/haptics";
+import { isIosWebkit } from "@/lib/platform";
 import { PASTE_IMAGE_EVENT } from "@/lib/paste";
 import { messagePreview, senderDisplayName } from "@/lib/chat-utils";
 import type { MediaItem } from "@/lib/types";
@@ -151,6 +152,7 @@ export function Composer() {
   );
 
   const discardPendingImage = React.useCallback(() => {
+    haptics.light();
     if (pendingUrlRef.current) URL.revokeObjectURL(pendingUrlRef.current);
     pendingUrlRef.current = null;
     setPendingImage(null);
@@ -159,6 +161,7 @@ export function Composer() {
   const stageImage = React.useCallback(
     (file: File) => {
       if (!file.type.startsWith("image/")) return;
+      haptics.light();
       if (pendingUrlRef.current) URL.revokeObjectURL(pendingUrlRef.current);
       const url = URL.createObjectURL(file);
       pendingUrlRef.current = url;
@@ -275,6 +278,7 @@ export function Composer() {
       );
     } finally {
       if (!ok && aliveRef.current) {
+        haptics.error();
         if (text) insertPlainText(text);
         if (image) stageImage(image.file);
       }
@@ -367,6 +371,7 @@ export function Composer() {
   };
 
   const insertEmoji = (emoji: string) => {
+    haptics.selection();
     insertPlainText(emoji);
     focusEditor();
   };
@@ -412,7 +417,10 @@ export function Composer() {
           </div>
           <button
             type="button"
-            onClick={() => setReplyTo(null)}
+            onClick={() => {
+              haptics.light();
+              setReplyTo(null);
+            }}
             className="rounded-full p-1 text-muted-foreground hover:bg-white/5 hover:text-foreground"
             aria-label="Cancel reply"
           >
@@ -477,9 +485,10 @@ export function Composer() {
       <div className="mx-auto flex max-w-3xl items-end gap-1 rounded-[26px] border border-border bg-[#121215] px-1.5 py-1.5 transition-colors focus-within:border-white/15">
         <button
           type="button"
-          onClick={() =>
-            setTray((current) => (current === "emoji" ? null : "emoji"))
-          }
+          onClick={() => {
+            haptics.light();
+            setTray((current) => (current === "emoji" ? null : "emoji"));
+          }}
           disabled={locked}
           className={cn(
             "flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50",
@@ -535,9 +544,10 @@ export function Composer() {
           <>
             <button
               type="button"
-              onClick={() =>
-                setTray((current) => (current === "gif" ? null : "gif"))
-              }
+              onClick={() => {
+                haptics.light();
+                setTray((current) => (current === "gif" ? null : "gif"));
+              }}
               disabled={locked}
               className={cn(
                 "flex size-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-wide text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50",
@@ -549,7 +559,10 @@ export function Composer() {
             </button>
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => {
+                haptics.light();
+                fileInputRef.current?.click();
+              }}
               disabled={locked}
               className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50"
               aria-label="Send a photo"

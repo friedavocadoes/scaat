@@ -14,6 +14,7 @@ import { cacheIdentityKey } from "@/lib/idb";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { KeyMaterial, Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { haptics } from "@/lib/haptics";
 
 export function PinUnlockScreen({
   profile,
@@ -67,6 +68,7 @@ export function PinUnlockScreen({
       return;
     }
     busyRef.current = true;
+    haptics.light();
     setBusy(true);
     setError(null);
     try {
@@ -76,8 +78,10 @@ export function PinUnlockScreen({
         pinValue,
       );
       await cacheIdentityKey(profile.id, privateKey).catch(() => undefined);
+      haptics.success();
       onUnlocked(privateKey);
     } catch (cause) {
+      haptics.error();
       setError(
         cause instanceof Error && cause.message === "Incorrect PIN"
           ? "That PIN didn’t work. Try again."
@@ -180,7 +184,10 @@ export function PinUnlockScreen({
         <div className="mt-5 flex items-center justify-between px-1">
           <button
             type="button"
-            onClick={onSignOut}
+            onClick={() => {
+              haptics.medium();
+              onSignOut();
+            }}
             className="text-xs text-muted-foreground transition-colors hover:text-foreground"
           >
             Use a different account

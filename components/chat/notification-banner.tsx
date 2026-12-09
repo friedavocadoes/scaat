@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 
 import { useChat } from "@/components/chat/chat-provider";
 import { UserAvatar } from "@/components/user-avatar";
+import { haptics } from "@/lib/haptics";
 
 export function NotificationBanner() {
   const { notification, dismissNotification, openConversation } = useChat();
@@ -33,6 +34,7 @@ export function NotificationBanner() {
           }}
           onDragEnd={(_, info) => {
             if (info.offset.y < -28 || info.velocity.y < -350) {
+              haptics.medium();
               dismissNotification();
             }
             setTimeout(() => {
@@ -41,6 +43,7 @@ export function NotificationBanner() {
           }}
           onClick={() => {
             if (draggedRef.current) return;
+            haptics.light();
             openConversation(notification.conversationId);
             dismissNotification();
           }}
