@@ -15,6 +15,7 @@ export type Profile = {
   avatar_url: string | null;
   public_key: JsonWebKey | null;
   is_hidden: boolean;
+  notifications_enabled: boolean;
   updated_at: string;
 };
 

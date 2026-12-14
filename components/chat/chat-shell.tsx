@@ -43,9 +43,11 @@ function EmptyState({ onNewChat }: { onNewChat: () => void }) {
 function ChatShellInner({
   onSignOut,
   onProfileUpdated,
+  secretiveMode,
 }: {
   onSignOut: () => void;
   onProfileUpdated: (profile: Profile) => void;
+  secretiveMode: boolean;
 }) {
   const { activeId, openConversation } = useChat();
   const [detailsFor, setDetailsFor] = React.useState<string | null>(null);
@@ -105,6 +107,7 @@ function ChatShellInner({
           >
             <ChatView
               key={activeId}
+              secretive={secretiveMode}
               onOpenDetails={() => {
                 haptics.light();
                 setDetailsFor((current) =>
@@ -145,17 +148,20 @@ export function ChatShell({
   privateKey,
   onSignOut,
   onProfileUpdated,
+  secretiveMode = false,
 }: {
   me: Profile;
   privateKey: CryptoKey;
   onSignOut: () => void;
   onProfileUpdated: (profile: Profile) => void;
+  secretiveMode?: boolean;
 }) {
   return (
     <ChatProvider me={me} privateKey={privateKey}>
       <ChatShellInner
         onSignOut={onSignOut}
         onProfileUpdated={onProfileUpdated}
+        secretiveMode={secretiveMode}
       />
     </ChatProvider>
   );

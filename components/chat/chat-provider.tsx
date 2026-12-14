@@ -160,6 +160,17 @@ export function ChatProvider({
     };
   }, []);
 
+  // Panic wipe: drop every in-memory room key reference immediately.
+  React.useEffect(() => {
+    const wipe = () => {
+      roomKeyCacheRef.current.clear();
+      setConversations([]);
+      setMessages([]);
+    };
+    window.addEventListener("scaat:wipe", wipe);
+    return () => window.removeEventListener("scaat:wipe", wipe);
+  }, []);
+
   React.useEffect(() => {
     conversationsRef.current = conversations;
   }, [conversations]);

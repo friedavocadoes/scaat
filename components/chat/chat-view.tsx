@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, Lock, PanelRight } from "lucide-react";
+import { ArrowLeft, EyeOff, Lock, PanelRight } from "lucide-react";
 
 import { Composer } from "@/components/chat/composer";
 import { ConversationAvatar } from "@/components/chat/conversation-avatar";
@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/tooltip";
 import { getWallpaperBackground } from "@/lib/wallpapers";
 import { PASTE_IMAGE_EVENT } from "@/lib/paste";
+import { haptics } from "@/lib/haptics";
+import { panicToStocks } from "@/lib/secretive";
 import {
   conversationTitle,
   conversationUsernames,
@@ -23,9 +25,11 @@ import {
 export function ChatView({
   onOpenDetails,
   onBack,
+  secretive = false,
 }: {
   onOpenDetails: () => void;
   onBack: () => void;
+  secretive?: boolean;
 }) {
   const { activeConversation, me, onlineUserIds } = useChat();
 
@@ -129,6 +133,25 @@ export function ChatView({
           </TooltipTrigger>
           <TooltipContent>End-to-end encrypted</TooltipContent>
         </Tooltip>
+
+        {secretive ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.heavy();
+                  panicToStocks();
+                }}
+                className="flex size-10 items-center justify-center rounded-full text-amber-200/60 transition-colors hover:bg-amber-400/10 hover:text-amber-100"
+                aria-label="Panic and exit to Stocks"
+              >
+                <EyeOff className="size-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Panic / Exit to Stocks</TooltipContent>
+          </Tooltip>
+        ) : null}
 
         <button
           type="button"

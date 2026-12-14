@@ -25,6 +25,9 @@ Built to run entirely on free tiers: **Vercel Hobby** + **Supabase Free Tier**.
   lookup still works.
 - **God Mode** at `/admin` (server- and client-gated): unsent vault, user
   directory, and invite allowlist management.
+- **Dual-mode PWA**: installable as normal Scaat or as the Stocks decoy; Web
+  Push with per-mode routing; Secretive Mode wipes on background and keeps
+  push subscriptions for disguised alerts.
 - GIFs and stickers from **KLIPY** (never re-hosted, never Tenor).
 - Image, avatar, group icon, and wallpaper compression to WebP in the browser
   (`browser-image-compression`, 0.2 MB / 1600 px) before upload.
@@ -48,9 +51,10 @@ Shadcn-style UI · Lucide · Framer Motion · Emoji Mart · KLIPY · Vercel.
 2. Open **SQL Editor**, paste all of
    [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql), run it,
    then run
-   [`supabase/migrations/002_admin_stealth_unsend.sql`](supabase/migrations/002_admin_stealth_unsend.sql)
+   [`supabase/migrations/002_admin_stealth_unsend.sql`](supabase/migrations/002_admin_stealth_unsend.sql),
+   [`supabase/migrations/003_username_login.sql`](supabase/migrations/003_username_login.sql),
    and
-   [`supabase/migrations/003_username_login.sql`](supabase/migrations/003_username_login.sql).
+   [`supabase/migrations/004_pwa_push_stealth.sql`](supabase/migrations/004_pwa_push_stealth.sql).
    They are idempotent and create every table, trigger, RLS policy, Realtime
    publication entry, and Storage bucket.
    Migration 002 seeds `desertncamel@gmail.com` in the allowlist so the creator
@@ -109,6 +113,17 @@ logins require that passcode. This flow uses a synthetic Supabase auth email
 and a magic-link token generated server-side, so it needs the service role key.
 Keep Supabase's Email provider enabled (the app never shows an email form; it
 only generates tokens).
+
+### PWA, push and the Stocks decoy
+
+- `public/manifests/scaat.json` and `stocks.json` install two distinct PWAs.
+- Generate VAPID keys with `npx web-push generate-vapid-keys` and set
+  `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`.
+- Optional `FINNHUB_API_KEY` powers live quotes on `/markets`; without it the
+  decoy uses realistic simulated ticks.
+- Enter Secretive Mode by typing `scaatman` in the Stocks search bar. Keys stay
+  in RAM, backgrounding wipes the session back to `/markets`, and push
+  subscriptions survive so Stocks alerts keep arriving.
 
 ## 4. Run
 
@@ -189,6 +204,6 @@ app/admin/              server-gated God Mode dashboard
 app/login/              username + 6-digit passcode login
 components/             auth/landing, onboarding, chat, admin, shadcn-style primitives
 lib/                    crypto, IndexedDB, Supabase clients, data access, KLIPY
-supabase/migrations/    001 base · 002 admin/stealth/unsend · 003 username login
+supabase/migrations/    001 base · 002 admin/stealth/unsend · 003 username login · 004 push
 proxy.ts                Supabase SSR session refresh (Next 16 "middleware")
 ```

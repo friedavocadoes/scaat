@@ -23,7 +23,7 @@ import type {
 } from "@/lib/types";
 
 export const PROFILE_COLUMNS =
-  "id, username, display_name, avatar_url, public_key, is_hidden, updated_at";
+  "id, username, display_name, avatar_url, public_key, is_hidden, notifications_enabled, updated_at";
 
 export function assertOk<T>(result: { data: T; error: { message: string } | null }): T {
   if (result.error) throw new Error(result.error.message);
@@ -93,7 +93,10 @@ export async function updateProfile(
   supabase: SupabaseClient,
   userId: string,
   patch: Partial<
-    Pick<Profile, "username" | "display_name" | "avatar_url" | "is_hidden">
+    Pick<
+      Profile,
+      "username" | "display_name" | "avatar_url" | "is_hidden" | "notifications_enabled"
+    >
   >,
 ) {
   const { error } = await supabase
@@ -493,6 +496,20 @@ export async function sendMessage(
     .select("*")
     .single();
   if (error) throw new Error(error.message);
+
+  // Fire-and-forget: the server routes each recipient to Scaat or Stocks
+  // based on their own push subscription mode. Never blocks the message.
+  if (typeof window !== "undefined") {
+    void fetch("/api/push/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        conversationId: input.conversationId,
+        messageId: data.id,
+      }),
+    }).catch(() => undefined);
+  }
+
   return data as MessageRow;
 }
 

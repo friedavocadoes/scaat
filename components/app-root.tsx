@@ -15,6 +15,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { fetchProfile, getMyLoginState, isMyEmailAllowed } from "@/lib/chat-api";
 import { clearIdentityKey, getCachedIdentityKey } from "@/lib/idb";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  clearOauthPending,
+  enterSecretiveMode,
+  isSecretiveMode,
+} from "@/lib/secretive";
 import type { Profile } from "@/lib/types";
 
 type AppState =
@@ -60,6 +65,13 @@ export function AppRoot() {
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
   const [state, setState] = React.useState<AppState>({ stage: "loading" });
+  const [secretiveMode, setSecretiveMode] = React.useState(false);
+
+  React.useEffect(() => {
+    const wipe = () => setState({ stage: "loading" });
+    window.addEventListener("scaat:wipe", wipe);
+    return () => window.removeEventListener("scaat:wipe", wipe);
+  }, []);
 
   React.useEffect(() => {
     if (!configured) return;
@@ -67,6 +79,12 @@ export function AppRoot() {
 
     const params = new URLSearchParams(window.location.search);
     const authError = params.get("auth_error");
+    const secretiveFromUrl = params.get("secretive") === "1";
+    if (secretiveFromUrl) {
+      enterSecretiveMode();
+      clearOauthPending();
+    }
+    const secretive = secretiveFromUrl || isSecretiveMode();
     if (window.location.search) {
       window.history.replaceState({}, "", window.location.pathname);
     }
@@ -79,6 +97,7 @@ export function AppRoot() {
           data: { user },
         } = await supabase.auth.getUser();
         if (cancelled) return;
+        setSecretiveMode(secretive);
 
         if (!user) {
           if (authError) {
@@ -125,9 +144,9 @@ export function AppRoot() {
           return;
         }
 
-        const cached = await getCachedIdentityKey(user.id).catch(
-          () => undefined,
-        );
+        const cached = secretive
+          ? undefined
+          : await getCachedIdentityKey(user.id).catch(() => undefined);
         if (cancelled) return;
         if (cached) {
           setState({ stage: "ready", profile, privateKey: cached });
@@ -237,6 +256,7 @@ export function AppRoot() {
           <ChatShell
             me={state.profile}
             privateKey={state.privateKey}
+            secretiveMode={secretiveMode}
             onSignOut={() => void handleSignOut()}
             onProfileUpdated={(profile) =>
               setState({

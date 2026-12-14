@@ -6,8 +6,10 @@ import { Lock } from "lucide-react";
 
 import { ScaatLogo } from "@/components/ScaatLogo";
 import { Wordmark } from "@/components/brand";
+import { InstallApp } from "@/components/pwa/install-app";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { haptics } from "@/lib/haptics";
+import { isSecretiveMode, markOauthPending } from "@/lib/secretive";
 
 function GoogleIcon() {
   return (
@@ -42,10 +44,14 @@ export function AuthScreen({ error }: { error?: string | null }) {
     setLoading(true);
     try {
       const supabase = getSupabaseBrowserClient();
+      const secretive = isSecretiveMode();
+      if (secretive) markOauthPending();
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: secretive
+            ? `${window.location.origin}/auth/callback?mode=secretive`
+            : `${window.location.origin}/auth/callback`,
           queryParams: { prompt: "select_account" },
         },
       });
@@ -128,6 +134,10 @@ export function AuthScreen({ error }: { error?: string | null }) {
             instagram.com/seav3n
           </a>
         </p>
+
+        <div className="mt-6 flex justify-center">
+          <InstallApp />
+        </div>
       </main>
     </div>
   );

@@ -5,17 +5,25 @@ export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
   const next = searchParams.get("next") ?? "/";
+  const secretive = searchParams.get("mode") === "secretive";
 
   if (!code) {
-    return NextResponse.redirect(`${origin}/?auth_error=missing_code`);
+    const target = new URL("/", origin);
+    target.searchParams.set("auth_error", "missing_code");
+    if (secretive) target.searchParams.set("secretive", "1");
+    return NextResponse.redirect(target);
   }
 
   const supabase = await createClient();
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
-    return NextResponse.redirect(
-      `${origin}/?auth_error=${encodeURIComponent(error.message)}`,
-    );
+    const target = new URL("/", origin);
+    target.searchParams.set("auth_error", error.message);
+    if (secretive) target.searchParams.set("secretive", "1");
+    return NextResponse.redirect(target);
   }
-  return NextResponse.redirect(`${origin}${next.startsWith("/") ? next : "/"}`);
+
+  const target = new URL(next.startsWith("/") ? next : "/", origin);
+  if (secretive) target.searchParams.set("secretive", "1");
+  return NextResponse.redirect(target);
 }

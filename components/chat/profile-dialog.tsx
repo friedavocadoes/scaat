@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useChat } from "@/components/chat/chat-provider";
 import { UserAvatar } from "@/components/user-avatar";
 import { Button } from "@/components/ui/button";
+import { PushSettings } from "@/components/pwa/push-settings";
 import {
   Dialog,
   DialogContent,
@@ -42,6 +43,10 @@ export function ProfileDialog({
   const [avatarFile, setAvatarFile] = React.useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = React.useState<string | null>(null);
   const [isHidden, setIsHidden] = React.useState(me.is_hidden);
+  const [notificationsEnabled, setNotificationsEnabled] = React.useState(
+    me.notifications_enabled,
+  );
+  const [notificationsBusy, setNotificationsBusy] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -60,6 +65,29 @@ export function ProfileDialog({
   const usernameValid = USERNAME_PATTERN.test(username);
   const canSave =
     displayName.trim().length > 0 && usernameValid && !busy;
+
+  const toggleNotifications = async () => {
+    if (notificationsBusy) return;
+    const next = !notificationsEnabled;
+    haptics.light();
+    setNotificationsEnabled(next);
+    setNotificationsBusy(true);
+    try {
+      await updateProfile(supabase, me.id, { notifications_enabled: next });
+      haptics.success();
+      onUpdated({ ...me, notifications_enabled: next });
+    } catch (cause) {
+      setNotificationsEnabled(!next);
+      haptics.error();
+      toast.error(
+        cause instanceof Error
+          ? cause.message
+          : "Could not update notifications.",
+      );
+    } finally {
+      setNotificationsBusy(false);
+    }
+  };
 
   const handleSave = async () => {
     if (!canSave) return;
@@ -212,6 +240,38 @@ export function ProfileDialog({
               />
             </button>
           </div>
+
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-border bg-black/30 p-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium">Notifications</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+                Master switch for lock-screen pushes on every device.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notificationsEnabled}
+              aria-label="Notifications"
+              disabled={notificationsBusy}
+              onClick={() => void toggleNotifications()}
+              className={cn(
+                "relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors",
+                notificationsEnabled ? "bg-[#3797F0]" : "bg-white/10",
+              )}
+            >
+              <span
+                className={cn(
+                  "absolute top-0.5 size-4 rounded-full bg-white transition-transform",
+                  notificationsEnabled
+                    ? "translate-x-[18px]"
+                    : "translate-x-0.5",
+                )}
+              />
+            </button>
+          </div>
+
+          <PushSettings />
         </div>
 
         {error ? (

@@ -21,6 +21,7 @@ import {
   wrapPrivateKeyWithPin,
 } from "@/lib/crypto";
 import { cacheIdentityKey } from "@/lib/idb";
+import { canPersistKeys } from "@/lib/secretive";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
@@ -116,8 +117,10 @@ export function OnboardingScreen({
       });
 
       // IndexedDB may be unavailable (private browsing/quota); the key still
-      // works for this session from memory.
-      await cacheIdentityKey(userId, hardenedKey).catch(() => undefined);
+      // works for this session from memory. Secretive Mode never persists it.
+      if (canPersistKeys()) {
+        await cacheIdentityKey(userId, hardenedKey).catch(() => undefined);
+      }
       const profile = await fetchProfile(supabase, userId);
       if (!profile) throw new Error("Profile was created but could not be loaded.");
       haptics.success();

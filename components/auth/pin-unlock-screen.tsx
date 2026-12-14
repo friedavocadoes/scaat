@@ -11,6 +11,7 @@ import { InlineLoader } from "@/components/loader";
 import { fetchKeyMaterial } from "@/lib/chat-api";
 import { unwrapPrivateKeyWithPin } from "@/lib/crypto";
 import { cacheIdentityKey } from "@/lib/idb";
+import { canPersistKeys } from "@/lib/secretive";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { KeyMaterial, Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -77,7 +78,9 @@ export function PinUnlockScreen({
         material.key_salt,
         pinValue,
       );
-      await cacheIdentityKey(profile.id, privateKey).catch(() => undefined);
+      if (canPersistKeys()) {
+        await cacheIdentityKey(profile.id, privateKey).catch(() => undefined);
+      }
       haptics.success();
       onUnlocked(privateKey);
     } catch (cause) {
