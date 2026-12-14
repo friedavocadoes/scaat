@@ -18,7 +18,7 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Overlay
       className={cn(
-        "fixed inset-0 z-50 bg-black/70 backdrop-blur-sm data-[state=closed]:animate-[fade-out_150ms_ease-in] data-[state=open]:animate-[fade-in_150ms_ease-out]",
+        "fixed inset-0 z-50 bg-black/75 data-[state=closed]:animate-[fade-out_150ms_ease-in] data-[state=open]:animate-[fade-in_150ms_ease-out]",
         className,
       )}
       {...props}
@@ -39,7 +39,7 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 grid max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-2xl border border-border bg-[#101013] p-5 shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9)] outline-none scrollbar-thin data-[state=closed]:animate-[dialog-out_150ms_ease-in] data-[state=open]:animate-[dialog-in_200ms_cubic-bezier(0.16,1,0.3,1)]",
+          "fixed inset-0 z-50 m-auto grid max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg gap-4 overflow-y-auto rounded-2xl border border-border bg-[#101013] p-5 shadow-[0_40px_120px_-20px_rgba(0,0,0,0.9)] outline-none [scrollbar-gutter:stable] scrollbar-thin data-[state=closed]:animate-[dialog-out_150ms_ease-in] data-[state=open]:animate-[dialog-in_200ms_cubic-bezier(0.16,1,0.3,1)]",
           className,
         )}
         {...props}

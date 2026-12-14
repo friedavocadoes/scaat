@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   decryptMessageRow,
   fetchConversations,
@@ -274,7 +275,6 @@ export function AdminDashboard() {
   };
 
   const toggleHidden = async (user: GodUser) => {
-    haptics.light();
     const next = !user.is_hidden;
     const { error } = await supabase
       .from("profiles")
@@ -732,26 +732,11 @@ export function AdminDashboard() {
                           : "unknown"}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={user.is_hidden}
-                      aria-label={`Toggle stealth for ${user.username}`}
-                      onClick={() => void toggleHidden(user)}
-                      className={cn(
-                        "relative h-5 w-9 shrink-0 rounded-full transition-colors",
-                        user.is_hidden ? "bg-[#3797F0]" : "bg-white/10",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "absolute top-0.5 size-4 rounded-full bg-white transition-transform",
-                          user.is_hidden
-                            ? "translate-x-[18px]"
-                            : "translate-x-0.5",
-                        )}
-                      />
-                    </button>
+                    <Switch
+                      checked={user.is_hidden}
+                      onCheckedChange={() => void toggleHidden(user)}
+                      label={`Toggle stealth for ${user.username}`}
+                    />
                     <button
                       type="button"
                       onClick={() =>

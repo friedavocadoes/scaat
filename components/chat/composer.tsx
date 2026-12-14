@@ -135,6 +135,16 @@ export function Composer() {
     if (replyFocusToken > 0) focusEditor();
   }, [replyFocusToken, focusEditor]);
 
+  // Reduce iOS autofill / form-assistant noise on the editable.
+  React.useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.setAttribute("autocomplete", "off");
+    editor.setAttribute("autocorrect", "off");
+    editor.setAttribute("data-form-type", "other");
+    editor.setAttribute("aria-autocomplete", "none");
+  }, []);
+
   const syncHasText = React.useCallback(() => {
     setHasText(Boolean(readEditorText(editorRef.current).trim()));
   }, []);
@@ -412,7 +422,7 @@ export function Composer() {
     pendingImage?.file.type.split("/")[1]?.toUpperCase() ?? "IMAGE";
 
   return (
-    <div className="border-t border-border bg-black/85 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl sm:px-3 sm:pb-3">
+    <div className="border-t border-border bg-black/85 px-1.5 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl sm:px-3 sm:pb-3 sm:pt-2">
       {replyTo && activeConversation ? (
         <div className="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-lg border-l-2 border-[#3797F0] bg-white/[0.035] px-2.5 py-1.5">
           <div className="min-w-0 flex-1">
@@ -498,7 +508,7 @@ export function Composer() {
         </div>
       ) : null}
 
-      <div className="mx-auto flex max-w-3xl items-end gap-1 rounded-[26px] border border-border bg-[#121215] px-1.5 py-1.5 transition-colors focus-within:border-white/15">
+      <div className="mx-auto flex max-w-3xl items-end gap-1 rounded-[26px] border border-border bg-[#121215] px-1 py-1 transition-colors focus-within:border-white/15 sm:px-1.5 sm:py-1.5">
         <button
           type="button"
           onClick={() => {
@@ -507,7 +517,7 @@ export function Composer() {
           }}
           disabled={locked}
           className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50",
+            "flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50 sm:size-9",
             tray === "emoji" && "bg-white/[0.06] text-foreground",
           )}
           aria-label="Emoji"
@@ -527,12 +537,16 @@ export function Composer() {
           }
           data-empty={!hasText}
           data-scaat-composer
+          inputMode="text"
+          autoCapitalize="sentences"
+          spellCheck={false}
+          enterKeyHint={isMobile ? "enter" : "send"}
           onInput={handleInput}
           onBeforeInput={handleBeforeInput}
           onPaste={handlePaste}
           onKeyDown={handleKeyDown}
           className={cn(
-            "composer-editor max-h-[120px] min-h-9 flex-1 overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-1 py-2 text-base leading-relaxed text-foreground outline-none scrollbar-none sm:text-[15px]",
+            "composer-editor max-h-[120px] min-h-8 flex-1 touch-manipulation overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-1 py-1.5 text-base leading-relaxed text-foreground outline-none scrollbar-none sm:min-h-9 sm:py-2 sm:text-[15px]",
             locked && "cursor-not-allowed opacity-60",
           )}
         />
@@ -573,7 +587,7 @@ export function Composer() {
                 }}
                 disabled={locked}
                 className={cn(
-                  "flex size-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-wide text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50",
+                  "flex size-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-wide text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50 sm:size-9",
                   tray === "gif" && "bg-white/[0.06] text-foreground",
                 )}
                 aria-label="GIFs and stickers"
@@ -587,7 +601,7 @@ export function Composer() {
                   fileInputRef.current?.click();
                 }}
                 disabled={locked}
-                className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50 sm:size-9"
                 aria-label="Send a photo"
               >
                 <ImagePlus className="size-5" />

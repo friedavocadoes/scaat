@@ -17,13 +17,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import {
   fetchProfile,
   updateProfile,
   uploadCompressedImage,
 } from "@/lib/chat-api";
 import type { Profile } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 
 const USERNAME_PATTERN = /^[a-z0-9._]{3,30}$/;
@@ -69,7 +69,6 @@ export function ProfileDialog({
   const toggleNotifications = async () => {
     if (notificationsBusy) return;
     const next = !notificationsEnabled;
-    haptics.light();
     setNotificationsEnabled(next);
     setNotificationsBusy(true);
     try {
@@ -218,27 +217,11 @@ export function ProfileDialog({
                 exact @username.
               </p>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isHidden}
-              aria-label="Stealth mode"
-              onClick={() => {
-                haptics.light();
-                setIsHidden((value) => !value);
-              }}
-              className={cn(
-                "relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors",
-                isHidden ? "bg-[#3797F0]" : "bg-white/10",
-              )}
-            >
-              <span
-                className={cn(
-                  "absolute top-0.5 size-4 rounded-full bg-white transition-transform",
-                  isHidden ? "translate-x-[18px]" : "translate-x-0.5",
-                )}
-              />
-            </button>
+            <Switch
+              checked={isHidden}
+              onCheckedChange={setIsHidden}
+              label="Stealth mode"
+            />
           </div>
 
           <div className="flex items-start justify-between gap-3 rounded-xl border border-border bg-black/30 p-3">
@@ -248,27 +231,12 @@ export function ProfileDialog({
                 Master switch for lock-screen pushes on every device.
               </p>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={notificationsEnabled}
-              aria-label="Notifications"
+            <Switch
+              checked={notificationsEnabled}
+              onCheckedChange={() => void toggleNotifications()}
+              label="Notifications"
               disabled={notificationsBusy}
-              onClick={() => void toggleNotifications()}
-              className={cn(
-                "relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors",
-                notificationsEnabled ? "bg-[#3797F0]" : "bg-white/10",
-              )}
-            >
-              <span
-                className={cn(
-                  "absolute top-0.5 size-4 rounded-full bg-white transition-transform",
-                  notificationsEnabled
-                    ? "translate-x-[18px]"
-                    : "translate-x-0.5",
-                )}
-              />
-            </button>
+            />
           </div>
 
           <PushSettings />

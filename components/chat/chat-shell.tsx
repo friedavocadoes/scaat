@@ -16,6 +16,7 @@ import type { Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { useVisualViewportHeight } from "@/lib/use-visual-viewport";
 
 function EmptyState({ onNewChat }: { onNewChat: () => void }) {
   return (
@@ -54,7 +55,18 @@ function ChatShellInner({
   const [newChatOpen, setNewChatOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
   const isMobile = useMediaQuery("(max-width: 767px)");
+  const viewportHeight = useVisualViewportHeight();
   const detailsOpen = Boolean(activeId) && detailsFor === activeId;
+
+  // Keep the page itself from panning when the iOS keyboard opens; the shell
+  // follows the visual viewport instead.
+  React.useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
 
   React.useEffect(() => {
     if (!activeId) return;
@@ -78,7 +90,10 @@ function ChatShellInner({
   };
 
   return (
-    <div className="flex h-dvh w-full touch-manipulation overflow-hidden bg-black text-foreground [-webkit-tap-highlight-color:transparent]">
+    <div
+      style={viewportHeight ? { height: `${viewportHeight}px` } : undefined}
+      className="flex h-dvh w-full touch-manipulation overflow-hidden bg-black text-foreground [-webkit-tap-highlight-color:transparent]"
+    >
       <aside
         className={cn(
           "h-full w-full shrink-0 md:block md:w-[360px] md:border-r md:border-border",

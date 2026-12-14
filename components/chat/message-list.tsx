@@ -21,6 +21,7 @@ import {
 } from "@/lib/chat-utils";
 import { cn, formatDayLabel } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
+import { useVisualViewportHeight } from "@/lib/use-visual-viewport";
 
 export function MessageList() {
   const {
@@ -77,6 +78,15 @@ export function MessageList() {
     if (!element) return;
     element.scrollTo({ top: element.scrollHeight, behavior });
   }, []);
+
+  const viewportHeight = useVisualViewportHeight();
+
+  // Keep the newest messages visible when the iOS keyboard resizes the view.
+  React.useEffect(() => {
+    if (!nearBottomRef.current) return;
+    const frame = requestAnimationFrame(() => scrollToBottom("auto"));
+    return () => cancelAnimationFrame(frame);
+  }, [viewportHeight, scrollToBottom]);
 
   React.useEffect(() => {
     if (conversationId !== previousConversationRef.current) {

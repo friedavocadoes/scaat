@@ -467,7 +467,7 @@ export function MarketsApp() {
           if (!open) setSelectedSymbol(null);
         }}
       >
-        <DialogContent className="bottom-0 left-0 right-0 top-auto max-h-[88dvh] w-full max-w-none translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-b-none rounded-t-[22px] border-[#2C2C2E] bg-[#1C1C1E] p-0 scrollbar-none">
+        <DialogContent className="bottom-0 left-0 right-0 top-auto m-0 max-h-[88dvh] w-full max-w-none origin-bottom translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-b-none rounded-t-[22px] border-[#2C2C2E] bg-[#1C1C1E] p-0 scrollbar-none">
           <DialogTitle className="sr-only">
             {selected ? `${selected.symbol} details` : "Stock details"}
           </DialogTitle>
