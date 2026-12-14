@@ -156,6 +156,11 @@ export function MessageBubble({
   const beginReply = React.useCallback(() => {
     if (message.is_unsent) return;
     setReplyTo(message);
+    // Focus synchronously inside the gesture; iOS only opens the keyboard
+    // from a user-gesture stack, not from a later React effect.
+    document
+      .querySelector<HTMLElement>("[data-scaat-composer]")
+      ?.focus({ preventScroll: true });
   }, [message, setReplyTo]);
 
   const copyMessage = React.useCallback(async () => {
@@ -436,6 +441,14 @@ export function MessageBubble({
             replyThresholdFired.current = false;
             setDragging(true);
             clearPress();
+            haptics.light();
+            if (isCoarsePointer) {
+              // Raise the keyboard as the swipe begins; iOS only allows this
+              // from inside the touch gesture stack.
+              document
+                .querySelector<HTMLElement>("[data-scaat-composer]")
+                ?.focus({ preventScroll: true });
+            }
           }}
           onDrag={(_, info) => {
             if (!replyThresholdFired.current && info.offset.x > 44) {

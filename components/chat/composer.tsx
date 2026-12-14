@@ -76,6 +76,22 @@ export function Composer() {
     editorRef.current?.focus({ preventScroll: true });
   }, []);
 
+  /**
+   * React attaches touchstart passively, so preventDefault() there is ignored
+   * by Safari. A native non-passive listener on the persistent send-slot
+   * wrapper is the only reliable way to stop the send button from blurring the
+   * composer (and closing the keyboard), even if the button swaps to a spinner.
+   */
+  const attachSendGuards = React.useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    const block = (event: Event) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-send-guard]")) event.preventDefault();
+    };
+    element.addEventListener("touchstart", block, { passive: false });
+    element.addEventListener("touchend", block, { passive: false });
+  }, []);
+
   const resizeEditor = React.useCallback(() => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -510,67 +526,75 @@ export function Composer() {
             locked ? "Encryption key unavailable on this device" : "Message…"
           }
           data-empty={!hasText}
+          data-scaat-composer
           onInput={handleInput}
           onBeforeInput={handleBeforeInput}
           onPaste={handlePaste}
           onKeyDown={handleKeyDown}
           className={cn(
-            "composer-editor max-h-[120px] min-h-9 flex-1 overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-1 py-2 text-[15px] leading-relaxed text-foreground outline-none scrollbar-none",
+            "composer-editor max-h-[120px] min-h-9 flex-1 overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-1 py-2 text-base leading-relaxed text-foreground outline-none scrollbar-none sm:text-[15px]",
             locked && "cursor-not-allowed opacity-60",
           )}
         />
 
-        {sending ? (
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-          </span>
-        ) : canSend ? (
-          <button
-            type="button"
-            tabIndex={-1}
-            onPointerDown={(event) => {
-              event.preventDefault();
-              void handleSend();
-            }}
-            onMouseDown={(event) => event.preventDefault()}
-            onTouchStart={(event) => event.preventDefault()}
-            onClick={() => void handleSend()}
-            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#3797F0] to-[#7C3AED] text-white transition-transform hover:scale-105"
-            aria-label="Send message"
-          >
-            <SendHorizontal className="size-4" />
-          </button>
-        ) : (
-          <>
+        <div
+          ref={attachSendGuards}
+          className="flex shrink-0 items-center gap-1"
+        >
+          {sending || canSend ? (
             <button
               type="button"
-              onClick={() => {
-                haptics.light();
-                setTray((current) => (current === "gif" ? null : "gif"));
+              data-send-guard
+              tabIndex={-1}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                void handleSend();
               }}
-              disabled={locked}
-              className={cn(
-                "flex size-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-wide text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50",
-                tray === "gif" && "bg-white/[0.06] text-foreground",
+              onMouseDown={(event) => event.preventDefault()}
+              onTouchStart={(event) => event.preventDefault()}
+              onClick={() => void handleSend()}
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#3797F0] to-[#7C3AED] text-white transition-transform hover:scale-105"
+              aria-label="Send message"
+              aria-busy={sending}
+            >
+              {sending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <SendHorizontal className="size-[18px]" />
               )}
-              aria-label="GIFs and stickers"
-            >
-              GIF
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                haptics.light();
-                fileInputRef.current?.click();
-              }}
-              disabled={locked}
-              className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50"
-              aria-label="Send a photo"
-            >
-              <ImagePlus className="size-5" />
-            </button>
-          </>
-        )}
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.light();
+                  setTray((current) => (current === "gif" ? null : "gif"));
+                }}
+                disabled={locked}
+                className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tracking-wide text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50",
+                  tray === "gif" && "bg-white/[0.06] text-foreground",
+                )}
+                aria-label="GIFs and stickers"
+              >
+                GIF
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.light();
+                  fileInputRef.current?.click();
+                }}
+                disabled={locked}
+                className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50"
+                aria-label="Send a photo"
+              >
+                <ImagePlus className="size-5" />
+              </button>
+            </>
+          )}
+        </div>
 
         <input
           ref={fileInputRef}
