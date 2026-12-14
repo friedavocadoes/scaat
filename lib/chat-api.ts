@@ -8,6 +8,8 @@ import {
   wrapRoomKeyFor,
 } from "@/lib/crypto";
 import { compressImage } from "@/lib/media";
+import { cacheRoomKey } from "@/lib/room-key-store";
+import { canPersistKeys } from "@/lib/secretive";
 import type {
   ChatMessage,
   ConversationMember,
@@ -163,12 +165,12 @@ export async function fetchConversations(
 ): Promise<ConversationSummary[]> {
   const { data: mine, error: mineError } = await supabase
     .from("conversation_members")
-    .select("conversation_id, wrapped_room_key, last_read_at")
+    .select("conversation_id, wrapped_room_key, last_read_at, is_muted")
     .eq("user_id", userId);
   if (mineError) throw new Error(mineError.message);
   const myMemberships = (mine ?? []) as Pick<
     ConversationMemberRow,
-    "conversation_id" | "wrapped_room_key" | "last_read_at"
+    "conversation_id" | "wrapped_room_key" | "last_read_at" | "is_muted"
   >[];
   const ids = myMemberships.map((row) => row.conversation_id);
   if (ids.length === 0) return [];
@@ -179,7 +181,7 @@ export async function fetchConversations(
       supabase
         .from("conversation_members")
         .select(
-          "conversation_id, user_id, nickname, role, wrapped_room_key, last_read_at",
+          "conversation_id, user_id, nickname, role, wrapped_room_key, last_read_at, is_muted",
         )
         .in("conversation_id", ids),
       supabase.rpc("get_last_messages_for_my_conversations"),
@@ -251,6 +253,9 @@ export async function fetchConversations(
         ? await decryptMessageRow(lastRow, roomKey)
         : null;
       const unreadCount = unreadByConversation.get(conversation.id) ?? 0;
+      if (roomKey && canPersistKeys()) {
+        void cacheRoomKey(conversation.id, roomKey).catch(() => undefined);
+      }
       return {
         ...conversation,
         members: membersByConversation.get(conversation.id) ?? [],
@@ -258,6 +263,7 @@ export async function fetchConversations(
         roomKey,
         unread: unreadCount > 0,
         unreadCount,
+        isMuted: Boolean(membership?.is_muted),
       } satisfies ConversationSummary;
     }),
   );
@@ -476,6 +482,8 @@ export async function sendMessage(
     replyToId?: string | null;
     /** Client-generated id so optimistic messages match the Realtime echo. */
     id?: string;
+    isViewOnce?: boolean;
+    storagePath?: string | null;
   },
 ): Promise<MessageRow> {
   const id = input.id ?? crypto.randomUUID();
@@ -494,6 +502,8 @@ export async function sendMessage(
       iv,
       reply_to_id: input.replyToId ?? null,
       reactions: {},
+      is_view_once: input.isViewOnce ?? false,
+      storage_path: input.storagePath ?? null,
     })
     .select("*")
     .single();
@@ -621,7 +631,11 @@ export async function uploadCompressedImage(
   bucket: "avatars" | "chat-wallpapers" | "chat-media",
   path: string,
   file: File,
-  options?: { maxSizeMB?: number; maxWidthOrHeight?: number },
+  options?: {
+    maxSizeMB?: number;
+    maxWidthOrHeight?: number;
+    initialQuality?: number;
+  },
 ): Promise<string> {
   const compressed = await compressImage(file, options);
   const { error } = await supabase.storage.from(bucket).upload(path, compressed, {

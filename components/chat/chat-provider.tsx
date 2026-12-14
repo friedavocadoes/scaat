@@ -78,6 +78,9 @@ type ChatContextValue = {
   }) => Promise<void>;
   addMembers: (profiles: PublicProfile[]) => Promise<void>;
   leaveChat: () => Promise<void>;
+  muteConversation: (muted: boolean) => Promise<void>;
+  consumeViewOnce: (messageId: string) => Promise<void>;
+  revealMessage: (message: ChatMessage) => void;
   searchUsers: (query: string) => Promise<PublicProfile[]>;
 };
 
@@ -223,6 +226,13 @@ export function ChatProvider({
               is_unsent: row.is_unsent,
               unsent_at: row.unsent_at,
               unsent_by: row.unsent_by,
+              is_view_once: row.is_view_once,
+              viewed_by: row.viewed_by,
+              is_expired: row.is_expired,
+              storage_path: row.storage_path,
+              ciphertext: row.ciphertext,
+              iv: row.iv,
+              ...(row.is_expired ? { payload: null } : {}),
             }
           : message,
       ),
@@ -264,7 +274,7 @@ export function ChatProvider({
       const conversation = conversationsRef.current.find(
         (c) => c.id === row.conversation_id,
       );
-      if (!conversation) return;
+      if (!conversation || conversation.isMuted) return;
       const sender = conversation.members.find(
         (member) => member.user_id === row.sender_id,
       );
@@ -668,6 +678,10 @@ export function ChatProvider({
         is_unsent: false,
         unsent_at: null,
         unsent_by: null,
+        is_view_once: input.isViewOnce ?? false,
+        storage_path: input.storagePath ?? null,
+        viewed_by: [],
+        is_expired: false,
         created_at: new Date().toISOString(),
         payload: input.payload,
         pending: true,
@@ -683,6 +697,8 @@ export function ChatProvider({
           type: input.type,
           payload: input.payload,
           replyToId: input.replyToId,
+          isViewOnce: input.isViewOnce,
+          storagePath: input.storagePath,
         });
         setMessages((prev) =>
           prev.map((message) =>
@@ -1003,6 +1019,100 @@ export function ChatProvider({
     [supabase, me.id, refreshConversations],
   );
 
+  const muteConversation = React.useCallback(
+    async (muted: boolean) => {
+      const conversationId = activeIdRef.current;
+      if (!conversationId) return;
+      haptics.light();
+      const { error } = await supabase
+        .from("conversation_members")
+        .update({ is_muted: muted })
+        .eq("conversation_id", conversationId)
+        .eq("user_id", me.id);
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      setConversations((prev) =>
+        prev.map((conversation) =>
+          conversation.id === conversationId
+            ? {
+                ...conversation,
+                isMuted: muted,
+                members: conversation.members.map((member) =>
+                  member.user_id === me.id
+                    ? { ...member, is_muted: muted }
+                    : member,
+                ),
+              }
+            : conversation,
+        ),
+      );
+    },
+    [supabase, me.id],
+  );
+
+  const consumeViewOnce = React.useCallback(
+    async (messageId: string) => {
+      setMessages((prev) =>
+        prev.map((message) =>
+          message.id === messageId &&
+          !message.viewed_by?.some((entry) => entry.user_id === me.id)
+            ? {
+                ...message,
+                viewed_by: [
+                  ...(message.viewed_by ?? []),
+                  { user_id: me.id, viewed_at: new Date().toISOString() },
+                ],
+              }
+            : message,
+        ),
+      );
+      try {
+        const response = await fetch("/api/media/consume-view-once", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messageId }),
+        });
+        const json = (await response.json()) as {
+          viewedBy?: Array<{ user_id: string; viewed_at: string }>;
+          isExpired?: boolean;
+          error?: string;
+        };
+        if (!response.ok) throw new Error(json.error ?? "Could not open photo.");
+        setMessages((prev) =>
+          prev.map((message) =>
+            message.id === messageId
+              ? {
+                  ...message,
+                  viewed_by: json.viewedBy ?? message.viewed_by,
+                  is_expired: Boolean(json.isExpired) || message.is_expired,
+                  storage_path: json.isExpired ? null : message.storage_path,
+                  ciphertext: json.isExpired ? "expired" : message.ciphertext,
+                  iv: json.isExpired ? "" : message.iv,
+                  payload: json.isExpired ? null : message.payload,
+                }
+              : message,
+          ),
+        );
+        if (json.isExpired) void refreshConversations();
+      } catch (cause) {
+        toast.error(
+          cause instanceof Error ? cause.message : "Could not open photo.",
+        );
+      }
+    },
+    [refreshConversations, me.id],
+  );
+
+  const revealMessage = React.useCallback((message: ChatMessage) => {
+    setMessages((prev) =>
+      prev.some((entry) => entry.id === message.id)
+        ? prev
+        : sortMessages([...prev, message]),
+    );
+  }, []);
+
   const leaveChat = React.useCallback(async () => {
     const conversationId = activeIdRef.current;
     if (!conversationId) return;
@@ -1107,6 +1217,9 @@ export function ChatProvider({
       updateGroupInfo,
       addMembers,
       leaveChat,
+      muteConversation,
+      consumeViewOnce,
+      revealMessage,
       searchUsers,
     }),
     [
@@ -1145,6 +1258,9 @@ export function ChatProvider({
       updateGroupInfo,
       addMembers,
       leaveChat,
+      muteConversation,
+      consumeViewOnce,
+      revealMessage,
       searchUsers,
     ],
   );

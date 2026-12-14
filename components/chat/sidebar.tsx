@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import {
   Crown,
+  BellOff,
   LogOut,
   Search,
   SquarePen,
@@ -13,6 +14,7 @@ import {
 
 import { ScaatLogo } from "@/components/ScaatLogo";
 import { InstallApp } from "@/components/pwa/install-app";
+import { StatusBarBackdrop } from "@/components/status-bar-backdrop";
 import { ConversationAvatar } from "@/components/chat/conversation-avatar";
 import { useChat } from "@/components/chat/chat-provider";
 import { UserAvatar } from "@/components/user-avatar";
@@ -83,7 +85,8 @@ export function Sidebar({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-black">
-      <div className="flex items-center justify-between px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))]">
+      <div className="ios-safe-top relative flex items-center justify-between px-4 pb-2">
+        <StatusBarBackdrop className="bg-[#060608]" />
         <div className="flex items-center gap-2.5">
           <ScaatLogo size="sm" />
           <span className="text-lg font-semibold tracking-tight">Messages</span>
@@ -262,8 +265,13 @@ export function Sidebar({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-sm font-semibold">
-                        {title}
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold">
+                          {title}
+                        </span>
+                        {conversation.isMuted ? (
+                          <BellOff className="size-3 shrink-0 text-white/25" />
+                        ) : null}
                       </span>
                       <span className="shrink-0 text-[10px] text-muted-foreground">
                         {formatRelativeTime(

@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, EyeOff, Lock, PanelRight } from "lucide-react";
+import { ArrowLeft, EyeOff, Lock, PanelRight, Search } from "lucide-react";
 
 import { Composer } from "@/components/chat/composer";
 import { ConversationAvatar } from "@/components/chat/conversation-avatar";
 import { MessageList } from "@/components/chat/message-list";
 import { useChat } from "@/components/chat/chat-provider";
+import { StatusBarBackdrop } from "@/components/status-bar-backdrop";
 import {
   Tooltip,
   TooltipContent,
@@ -25,11 +26,13 @@ import {
 export function ChatView({
   onOpenDetails,
   onBack,
+  onOpenSearch,
   secretive = false,
   isKeyboardOpen = false,
 }: {
   onOpenDetails: () => void;
   onBack: () => void;
+  onOpenSearch: () => void;
   secretive?: boolean;
   isKeyboardOpen?: boolean;
 }) {
@@ -88,7 +91,8 @@ export function ChatView({
       />
       <div aria-hidden className="absolute inset-0 bg-black/50" />
 
-      <header className="relative z-10 flex shrink-0 items-center gap-2.5 border-b border-border/80 bg-black/70 px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-xl sm:px-4 md:pt-2.5">
+      <header className="ios-safe-top relative z-10 flex shrink-0 items-center gap-2.5 border-b border-border/80 bg-black/70 px-3 pb-2.5 backdrop-blur-xl sm:px-4">
+        <StatusBarBackdrop className="bg-[#060608]" />
         <button
           type="button"
           onClick={onBack}
@@ -154,6 +158,15 @@ export function ChatView({
             <TooltipContent>Panic / Exit to Stocks</TooltipContent>
           </Tooltip>
         ) : null}
+
+        <button
+          type="button"
+          onClick={onOpenSearch}
+          className="flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+          aria-label="Search in conversation"
+        >
+          <Search className="size-5" />
+        </button>
 
         <button
           type="button"

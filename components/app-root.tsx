@@ -15,6 +15,7 @@ import { OnboardingScreen } from "@/components/onboarding/onboarding-screen";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { fetchProfile, getMyLoginState } from "@/lib/chat-api";
 import { clearIdentityKey, getCachedIdentityKey } from "@/lib/idb";
+import { syncPushAppMode } from "@/lib/push";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   clearOauthPending,
@@ -69,6 +70,8 @@ export function AppRoot() {
   const [state, setState] = React.useState<AppState>({ stage: "loading" });
   const [secretiveMode, setSecretiveMode] = React.useState(false);
 
+  const [pendingChatId, setPendingChatId] = React.useState<string | null>(null);
+
   React.useEffect(() => {
     const wipe = () => setState({ stage: "loading" });
     window.addEventListener("scaat:wipe", wipe);
@@ -81,6 +84,7 @@ export function AppRoot() {
 
     const params = new URLSearchParams(window.location.search);
     const authError = params.get("auth_error");
+    const deepLinkChatId = params.get("chat");
     const secretiveFromUrl = params.get("secretive") === "1";
     if (secretiveFromUrl) {
       enterSecretiveMode();
@@ -100,6 +104,11 @@ export function AppRoot() {
         } = await supabase.auth.getUser();
         if (cancelled) return;
         setSecretiveMode(secretive);
+        if (deepLinkChatId) setPendingChatId(deepLinkChatId);
+
+        if (user) {
+          void syncPushAppMode(secretive ? "secretive" : "normal");
+        }
 
         if (!user) {
           if (authError) {
@@ -200,6 +209,7 @@ export function AppRoot() {
     } catch {
       // Ignore network failures on sign-out.
     }
+    setPendingChatId(null);
     setState({ stage: "signed_out" });
   }, []);
 
@@ -295,6 +305,7 @@ export function AppRoot() {
             me={state.profile}
             privateKey={state.privateKey}
             secretiveMode={secretiveMode}
+            initialConversationId={pendingChatId}
             onSignOut={() => void handleSignOut()}
             onProfileUpdated={(profile) =>
               setState({

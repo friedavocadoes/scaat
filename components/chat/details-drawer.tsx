@@ -10,6 +10,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -17,6 +18,7 @@ import { toast } from "sonner";
 import { useChat } from "@/components/chat/chat-provider";
 import { UserSearch } from "@/components/chat/user-search";
 import { UserAvatar } from "@/components/user-avatar";
+import { StatusBarBackdrop } from "@/components/status-bar-backdrop";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,13 +30,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { uploadCompressedImage } from "@/lib/chat-api";
+import { Switch } from "@/components/ui/switch";
+import { decryptMessageRow, uploadCompressedImage } from "@/lib/chat-api";
 import {
   conversationTitle,
   memberName,
   otherMembers,
 } from "@/lib/chat-utils";
-import type { ConversationMember, PublicProfile } from "@/lib/types";
+import type {
+  ChatMessage,
+  ConversationMember,
+  MessageRow,
+  PublicProfile,
+} from "@/lib/types";
 import { WALLPAPER_PRESETS } from "@/lib/wallpapers";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
@@ -42,9 +50,11 @@ import { haptics } from "@/lib/haptics";
 export function DetailsDrawer({
   open,
   onClose,
+  onOpenSearch,
 }: {
   open: boolean;
   onClose: () => void;
+  onOpenSearch: () => void;
 }) {
   const {
     activeConversation,
@@ -55,6 +65,8 @@ export function DetailsDrawer({
     updateGroupInfo,
     addMembers,
     leaveChat,
+    muteConversation,
+    revealMessage,
     supabase,
   } = useChat();
 
@@ -73,6 +85,14 @@ export function DetailsDrawer({
   const [leaveOpen, setLeaveOpen] = React.useState(false);
   const [leaveBusy, setLeaveBusy] = React.useState(false);
 
+  const [mediaItems, setMediaItems] = React.useState<
+    Array<{ message: ChatMessage; url: string }>
+  >([]);
+  const [mediaLoading, setMediaLoading] = React.useState(false);
+  const [selectedMedia, setSelectedMedia] = React.useState<
+    { message: ChatMessage; url: string } | null
+  >(null);
+
   const wallpaperInputRef = React.useRef<HTMLInputElement>(null);
   const groupAvatarInputRef = React.useRef<HTMLInputElement>(null);
   const groupNameInputRef = React.useRef<HTMLInputElement>(null);
@@ -85,11 +105,62 @@ export function DetailsDrawer({
     onClose();
   };
 
+  React.useEffect(() => {
+    if (!open || !activeConversation) return;
+    const conversationId = activeConversation.id;
+    const roomKey = activeConversation.roomKey;
+    let cancelled = false;
+
+    const load = async () => {
+      setMediaLoading(true);
+      try {
+        const { data, error } = await supabase
+          .from("messages")
+          .select("*")
+          .eq("conversation_id", conversationId)
+          .eq("type", "image")
+          .eq("is_unsent", false)
+          .eq("is_view_once", false)
+          .eq("is_expired", false)
+          .order("created_at", { ascending: false })
+          .limit(60);
+        if (error) throw new Error(error.message);
+        const rows = (data ?? []) as MessageRow[];
+        const decrypted = await Promise.all(
+          rows.map((row) => decryptMessageRow(row, roomKey)),
+        );
+        if (cancelled) return;
+        setMediaItems(
+          decrypted
+            .filter((message) => message.payload?.mediaUrl)
+            .map((message) => ({
+              message,
+              url: message.payload!.mediaUrl!,
+            })),
+        );
+      } catch {
+        if (!cancelled) setMediaItems([]);
+      } finally {
+        if (!cancelled) setMediaLoading(false);
+      }
+    };
+
+    const timer = setTimeout(() => void load(), 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, activeConversation?.id, activeConversation?.roomKey, supabase]);
+
   if (!activeConversation) return null;
 
   const title = conversationTitle(activeConversation, me.id);
   const online = activeConversation.members.some(
     (member) => member.user_id !== me.id && onlineUserIds.has(member.user_id),
+  );
+  const myMember = activeConversation.members.find(
+    (member) => member.user_id === me.id,
   );
 
   const openNickname = (member: ConversationMember) => {
@@ -244,7 +315,8 @@ export function DetailsDrawer({
         transition={{ type: "spring", stiffness: 380, damping: 34 }}
         className="absolute inset-y-0 right-0 z-40 flex w-full max-w-[360px] flex-col border-l border-border bg-[#0A0A0C] shadow-[-30px_0_80px_-20px_rgba(0,0,0,0.9)]"
       >
-        <header className="flex items-center justify-between border-b border-border px-4 py-3">
+        <header className="ios-safe-top relative flex items-center justify-between border-b border-border px-4 pb-3">
+          <StatusBarBackdrop className="bg-[#0A0A0C]" />
           <h2 className="text-sm font-semibold">Details</h2>
           <button
             type="button"
@@ -311,6 +383,28 @@ export function DetailsDrawer({
             <Badge variant="outline" className="mt-2 text-[10px]">
               End-to-end encrypted
             </Badge>
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                haptics.light();
+                onOpenSearch();
+              }}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-border bg-white/[0.02] py-2 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <Search className="size-3.5" />
+              Search
+            </button>
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-white/[0.02] px-3 py-1.5">
+              <span className="text-[11px] text-muted-foreground">Mute</span>
+              <Switch
+                checked={Boolean(myMember?.is_muted)}
+                onCheckedChange={(value) => void muteConversation(value)}
+                label="Mute notifications"
+              />
+            </div>
           </div>
 
           {activeConversation.is_group ? (
@@ -479,6 +573,53 @@ export function DetailsDrawer({
           </section>
 
           <section className="mt-6">
+            <div className="mb-2 flex items-center justify-between">
+              <h4 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Shared media
+              </h4>
+              <span className="text-[10px] text-white/25">
+                {mediaItems.length}
+              </span>
+            </div>
+            {mediaLoading ? (
+              <div className="grid grid-cols-3 gap-1">
+                {Array.from({ length: 6 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="aspect-square animate-pulse rounded-md bg-white/[0.05]"
+                  />
+                ))}
+              </div>
+            ) : mediaItems.length === 0 ? (
+              <p className="py-4 text-center text-[11px] text-muted-foreground">
+                No shared photos yet.
+              </p>
+            ) : (
+              <div className="grid grid-cols-3 gap-1">
+                {mediaItems.map((item) => (
+                  <button
+                    key={item.message.id}
+                    type="button"
+                    onClick={() => {
+                      haptics.light();
+                      setSelectedMedia(item);
+                    }}
+                    className="aspect-square overflow-hidden rounded-md bg-white/[0.03]"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.url}
+                      alt="Shared media"
+                      loading="lazy"
+                      className="size-full object-cover transition-transform hover:scale-105"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className="mt-6">
             <button
               type="button"
               onClick={() => setLeaveOpen(true)}
@@ -599,6 +740,50 @@ export function DetailsDrawer({
               Leave
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(selectedMedia)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedMedia(null);
+        }}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogTitle className="sr-only">Shared media</DialogTitle>
+          <DialogDescription className="sr-only">
+            Preview and jump to the original message.
+          </DialogDescription>
+          {selectedMedia ? (
+            <div className="space-y-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={selectedMedia.url}
+                alt="Shared media"
+                className="max-h-[65dvh] w-full rounded-xl object-contain"
+              />
+              <Button
+                size="sm"
+                className="w-full"
+                onClick={() => {
+                  const messageId = selectedMedia.message.id;
+                  haptics.light();
+                  revealMessage(selectedMedia.message);
+                  setSelectedMedia(null);
+                  handleClose();
+                  setTimeout(() => {
+                    window.dispatchEvent(
+                      new CustomEvent("scaat:jump-to-message", {
+                        detail: { messageId },
+                      }),
+                    );
+                  }, 80);
+                }}
+              >
+                Jump to message
+              </Button>
+            </div>
+          ) : null}
         </DialogContent>
       </Dialog>
     </>

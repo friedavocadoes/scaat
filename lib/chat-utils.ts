@@ -51,6 +51,7 @@ export function conversationUsernames(
 export function messagePreview(message: ChatMessage | null): string {
   if (!message) return "Say hi 👋";
   if (message.is_unsent) return "Message unsent";
+  if (message.is_expired) return "Opened a disappearing photo";
   if (!message.payload) return "Encrypted message";
   switch (message.type) {
     case "gif":

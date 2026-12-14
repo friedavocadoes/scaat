@@ -6,6 +6,7 @@ import { Lock, Send } from "lucide-react";
 
 import { ChatProvider, useChat } from "@/components/chat/chat-provider";
 import { ChatView } from "@/components/chat/chat-view";
+import { ConversationSearch } from "@/components/chat/conversation-search";
 import { DetailsDrawer } from "@/components/chat/details-drawer";
 import { NewChatDialog } from "@/components/chat/new-chat-dialog";
 import { NotificationBanner } from "@/components/chat/notification-banner";
@@ -47,24 +48,40 @@ function ChatShellInner({
   onSignOut,
   onProfileUpdated,
   secretiveMode,
+  initialConversationId,
 }: {
   onSignOut: () => void;
   onProfileUpdated: (profile: Profile) => void;
   secretiveMode: boolean;
+  initialConversationId?: string | null;
 }) {
   const { activeId, openConversation, conversations } = useChat();
   const [detailsFor, setDetailsFor] = React.useState<string | null>(null);
   const [newChatOpen, setNewChatOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
+  const [searchOpen, setSearchOpen] = React.useState(false);
   const isMobile = useMediaQuery("(max-width: 767px)");
   const { height, offsetTop, isKeyboardOpen } = useVisualViewport();
   const detailsOpen = Boolean(activeId) && detailsFor === activeId;
 
   const totalUnread = conversations.reduce(
-    (sum, conversation) => sum + (conversation.unreadCount ?? 0),
+    (sum, conversation) =>
+      sum + (conversation.isMuted ? 0 : conversation.unreadCount ?? 0),
     0,
   );
   useTabNotifications(totalUnread);
+
+  const openedInitialRef = React.useRef(false);
+  React.useEffect(() => {
+    if (openedInitialRef.current || !initialConversationId) return;
+    if (!conversations.some((c) => c.id === initialConversationId)) return;
+    openedInitialRef.current = true;
+    const timer = setTimeout(
+      () => openConversation(initialConversationId),
+      0,
+    );
+    return () => clearTimeout(timer);
+  }, [initialConversationId, conversations, openConversation]);
 
   // Keep the page itself from panning when the iOS keyboard opens; the shell
   // follows the visual viewport instead.
@@ -134,6 +151,11 @@ function ChatShellInner({
               key={activeId}
               secretive={secretiveMode}
               isKeyboardOpen={isKeyboardOpen}
+              onOpenSearch={() => {
+                haptics.light();
+                setDetailsFor(null);
+                setSearchOpen(true);
+              }}
               onOpenDetails={() => {
                 haptics.light();
                 setDetailsFor((current) =>
@@ -150,6 +172,10 @@ function ChatShellInner({
           key={activeId ?? "none"}
           open={detailsOpen}
           onClose={() => setDetailsFor(null)}
+          onOpenSearch={() => {
+            setDetailsFor(null);
+            setSearchOpen(true);
+          }}
         />
       </main>
 
@@ -166,6 +192,9 @@ function ChatShellInner({
       />
       <NotificationBanner />
       <PushPresenceTracker />
+      {searchOpen ? (
+        <ConversationSearch onClose={() => setSearchOpen(false)} />
+      ) : null}
     </div>
   );
 }
@@ -176,12 +205,14 @@ export function ChatShell({
   onSignOut,
   onProfileUpdated,
   secretiveMode = false,
+  initialConversationId = null,
 }: {
   me: Profile;
   privateKey: CryptoKey;
   onSignOut: () => void;
   onProfileUpdated: (profile: Profile) => void;
   secretiveMode?: boolean;
+  initialConversationId?: string | null;
 }) {
   return (
     <ChatProvider me={me} privateKey={privateKey}>
@@ -189,6 +220,7 @@ export function ChatShell({
         onSignOut={onSignOut}
         onProfileUpdated={onProfileUpdated}
         secretiveMode={secretiveMode}
+        initialConversationId={initialConversationId}
       />
     </ChatProvider>
   );

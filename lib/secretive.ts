@@ -2,7 +2,9 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const SECRETIVE_KEY = "scaat_secretive_mode";
 const OAUTH_PENDING_KEY = "scaat_oauth_pending";
+const MEDIA_PICKER_KEY = "scaat_media_picker_pending";
 const OAUTH_PENDING_TTL = 90_000;
+const MEDIA_PICKER_TTL = 120_000;
 
 export function isSecretiveMode(): boolean {
   if (typeof window === "undefined") return false;
@@ -59,6 +61,38 @@ export function isOauthPending(): boolean {
 /** Secretive sessions must never persist private/room keys to disk. */
 export function canPersistKeys(): boolean {
   return !isSecretiveMode();
+}
+
+export function markMediaPickerPending() {
+  try {
+    sessionStorage.setItem(MEDIA_PICKER_KEY, String(Date.now()));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function clearMediaPickerPending() {
+  try {
+    sessionStorage.removeItem(MEDIA_PICKER_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function isMediaPickerPending(): boolean {
+  try {
+    const raw = sessionStorage.getItem(MEDIA_PICKER_KEY);
+    if (!raw) return false;
+    const timestamp = Number(raw);
+    if (!Number.isFinite(timestamp)) return false;
+    if (Date.now() - timestamp > MEDIA_PICKER_TTL) {
+      sessionStorage.removeItem(MEDIA_PICKER_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const STOCKS_COVER_ROWS = [

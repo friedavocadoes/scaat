@@ -3,6 +3,8 @@
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Camera,
+  Flame,
   ImagePlus,
   Loader2,
   SendHorizontal,
@@ -13,17 +15,32 @@ import { toast } from "sonner";
 
 import { useChat } from "@/components/chat/chat-provider";
 import { MediaTray, type TrayTab } from "@/components/chat/media-tray";
+import { StatusBarBackdrop } from "@/components/status-bar-backdrop";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { uploadCompressedImage } from "@/lib/chat-api";
 import { getImageAspectRatio } from "@/lib/media";
 import { haptics } from "@/lib/haptics";
 import { isIosWebkit } from "@/lib/platform";
 import { PASTE_IMAGE_EVENT } from "@/lib/paste";
+import {
+  clearMediaPickerPending,
+  isMediaPickerPending,
+  markMediaPickerPending,
+} from "@/lib/secretive";
 import { messagePreview, senderDisplayName } from "@/lib/chat-utils";
 import type { MediaItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 type PendingImage = { file: File; url: string };
+type PendingPhoto = { file: File; url: string };
 
 function readEditorText(editor: HTMLDivElement | null) {
   return (editor?.innerText ?? "")
@@ -68,9 +85,16 @@ export function Composer({
   const [sending, setSending] = React.useState(false);
   const [pendingImage, setPendingImage] =
     React.useState<PendingImage | null>(null);
+  const [pendingPhoto, setPendingPhoto] = React.useState<PendingPhoto | null>(
+    null,
+  );
+  const [viewOnce, setViewOnce] = React.useState(false);
+  const [hd, setHd] = React.useState(false);
+  const [caption, setCaption] = React.useState("");
 
   const editorRef = React.useRef<HTMLDivElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const cameraInputRef = React.useRef<HTMLInputElement>(null);
   const pendingUrlRef = React.useRef<string | null>(null);
   const sendingRef = React.useRef(false);
   const sendingStickerRef = React.useRef(false);
@@ -222,6 +246,120 @@ export function Composer({
     },
     [focusEditor],
   );
+
+  const openPhotoPreview = React.useCallback(
+    (file: File) => {
+      clearMediaPickerPending();
+      setPendingPhoto({ file, url: URL.createObjectURL(file) });
+      setViewOnce(false);
+      setHd(false);
+      setCaption("");
+      setTray(null);
+    },
+    [],
+  );
+
+  const closePhotoPreview = React.useCallback(() => {
+    setPendingPhoto(null);
+  }, []);
+
+  React.useEffect(() => {
+    return () => {
+      if (pendingPhoto) URL.revokeObjectURL(pendingPhoto.url);
+    };
+  }, [pendingPhoto]);
+
+  const triggerPicker = (input: HTMLInputElement | null) => {
+    if (!input) return;
+    haptics.light();
+    markMediaPickerPending();
+    input.click();
+  };
+
+  // Returning from the OS camera/gallery: clear the SecretiveGuard grace flag
+  // after a short delay so the app doesn't stay "protected" forever.
+  React.useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onFocus = () => {
+      if (!isMediaPickerPending()) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => clearMediaPickerPending(), 800);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    const inputs = [cameraInputRef.current, fileInputRef.current].filter(
+      (input): input is HTMLInputElement => Boolean(input),
+    );
+    const onCancel = () => clearMediaPickerPending();
+    inputs.forEach((input) => input.addEventListener("cancel", onCancel));
+    return () => {
+      inputs.forEach((input) => input.removeEventListener("cancel", onCancel));
+    };
+  }, []);
+
+  const sendPhoto = React.useCallback(async () => {
+    if (!pendingPhoto || !activeConversation || sendingRef.current) return;
+    focusEditor();
+    haptics.light();
+    sendingRef.current = true;
+    setSending(true);
+    const file = pendingPhoto.file;
+    const path = `${me.id}/${activeConversation.id}/${crypto.randomUUID()}.webp`;
+    try {
+      const aspect = await getImageAspectRatio(file);
+      const url = await uploadCompressedImage(
+        supabase,
+        "chat-media",
+        path,
+        file,
+        {
+          maxSizeMB: hd ? 0.7 : 0.3,
+          maxWidthOrHeight: hd ? 2048 : 1600,
+          initialQuality: hd ? 0.88 : 0.82,
+        },
+      );
+      if (!aliveRef.current) return;
+      await send({
+        type: "image",
+        payload: {
+          mediaUrl: url,
+          mediaAspectRatio: aspect,
+          ...(viewOnce ? {} : { text: caption.trim() || undefined }),
+        },
+        replyToId: replyTo?.id ?? null,
+        isViewOnce: viewOnce,
+        storagePath: path,
+      });
+      closePhotoPreview();
+    } catch (cause) {
+      haptics.error();
+      toast.error(
+        cause instanceof Error ? cause.message : "Could not send the photo.",
+      );
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+      focusEditor();
+    }
+  }, [
+    activeConversation,
+    hd,
+    viewOnce,
+    caption,
+    replyTo,
+    pendingPhoto,
+    closePhotoPreview,
+    focusEditor,
+    me.id,
+    send,
+    supabase,
+  ]);
 
   const sendStickerFile = React.useCallback(
     async (file: File) => {
@@ -545,6 +683,16 @@ export function Composer({
       <div className="mx-auto flex min-h-10 max-w-3xl items-end gap-1 rounded-[26px] border border-border bg-[#121215] px-1 py-1 transition-colors focus-within:border-white/15 sm:px-1.5 sm:py-1.5">
         <button
           type="button"
+          onClick={() => triggerPicker(cameraInputRef.current)}
+          disabled={locked}
+          className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50 sm:size-9"
+          aria-label="Open camera"
+        >
+          <Camera className="size-5" />
+        </button>
+
+        <button
+          type="button"
           onClick={() => {
             haptics.light();
             setTray((current) => (current === "emoji" ? null : "emoji"));
@@ -638,10 +786,7 @@ export function Composer({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  haptics.light();
-                  fileInputRef.current?.click();
-                }}
+                onClick={() => triggerPicker(fileInputRef.current)}
                 disabled={locked}
                 className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground disabled:opacity-50 sm:size-9"
                 aria-label="Send a photo"
@@ -653,6 +798,21 @@ export function Composer({
         </div>
 
         <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          tabIndex={-1}
+          aria-hidden
+          className="hidden"
+          onChange={(event) => {
+            clearMediaPickerPending();
+            const file = event.target.files?.[0];
+            if (file) openPhotoPreview(file);
+            event.target.value = "";
+          }}
+        />
+        <input
           ref={fileInputRef}
           type="file"
           accept="image/*"
@@ -660,12 +820,148 @@ export function Composer({
           aria-hidden
           className="hidden"
           onChange={(event) => {
+            clearMediaPickerPending();
             const file = event.target.files?.[0];
-            if (file) stageImage(file);
+            if (file) openPhotoPreview(file);
             event.target.value = "";
           }}
         />
       </div>
+
+      <Dialog
+        open={Boolean(pendingPhoto)}
+        onOpenChange={(open) => {
+          if (!open) closePhotoPreview();
+        }}
+      >
+        <DialogContent
+          showClose={false}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            focusEditor();
+          }}
+          className="inset-0 m-0 h-[100dvh] w-screen max-w-none gap-0 rounded-none border-0 bg-black p-0"
+        >
+          <DialogTitle className="sr-only">Send photo</DialogTitle>
+          <DialogDescription className="sr-only">
+            Preview your photo and choose Keep in Chat or View Once.
+          </DialogDescription>
+          {pendingPhoto ? (
+            <div className="flex h-full flex-col">
+              <div className="ios-safe-top relative flex items-center justify-between px-4 pb-2">
+                <StatusBarBackdrop className="bg-black" />
+                <button
+                  type="button"
+                  onClick={closePhotoPreview}
+                  className="flex size-9 items-center justify-center rounded-full text-white/70 hover:bg-white/10"
+                  aria-label="Cancel photo"
+                >
+                  <X className="size-5" />
+                </button>
+                <p className="text-sm font-medium">New photo</p>
+                <span className="size-9" />
+              </div>
+
+              <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={pendingPhoto.url}
+                  alt="Photo preview"
+                  className="max-h-full max-w-full object-contain"
+                />
+                {viewOnce ? (
+                  <div className="pointer-events-none absolute inset-4 rounded-3xl border border-amber-400/40 shadow-[inset_0_0_50px_rgba(245,158,11,0.14)]" />
+                ) : null}
+              </div>
+
+              <div className="shrink-0 space-y-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+                <div className="flex justify-center">
+                  <div className="flex rounded-full border border-border bg-white/[0.04] p-1 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptics.selection();
+                        setViewOnce(false);
+                      }}
+                      className={cn(
+                        "rounded-full px-3 py-1.5 font-medium transition-colors",
+                        !viewOnce
+                          ? "bg-white/[0.09] text-foreground"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      Keep in Chat
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptics.selection();
+                        setViewOnce(true);
+                      }}
+                      className={cn(
+                        "flex items-center gap-1 rounded-full px-3 py-1.5 font-medium transition-colors",
+                        viewOnce
+                          ? "bg-amber-500/20 text-amber-200"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      <Flame className="size-3" />
+                      View Once
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptics.selection();
+                      setHd((value) => !value);
+                    }}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 text-[10px] font-bold tracking-wide transition-colors",
+                      hd
+                        ? "border-[#3797F0]/40 bg-[#3797F0]/15 text-[#9ecbff]"
+                        : "border-border text-muted-foreground",
+                    )}
+                  >
+                    HD
+                  </button>
+                  <span className="text-[10px] text-muted-foreground">
+                    {hd ? "2048px · high quality" : "1600px · standard"}
+                  </span>
+                  <span className="ml-auto text-[10px] text-muted-foreground">
+                    {viewOnce ? "disappears after everyone views" : "stays in chat"}
+                  </span>
+                </div>
+
+                {!viewOnce ? (
+                  <Input
+                    value={caption}
+                    onChange={(event) => setCaption(event.target.value)}
+                    placeholder="Add a caption…"
+                    className="h-9 text-xs"
+                    maxLength={200}
+                  />
+                ) : null}
+
+                <Button
+                  className="w-full"
+                  onClick={() => void sendPhoto()}
+                  disabled={sending}
+                >
+                  {sending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : viewOnce ? (
+                    <Flame className="size-4" />
+                  ) : null}
+                  {viewOnce ? "Send View Once" : "Send Photo"}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

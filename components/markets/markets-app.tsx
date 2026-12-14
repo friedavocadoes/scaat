@@ -11,6 +11,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { StatusBarBackdrop } from "@/components/status-bar-backdrop";
 import { haptics } from "@/lib/haptics";
 import { enterSecretiveMode } from "@/lib/secretive";
 import {
@@ -280,7 +281,8 @@ export function MarketsApp() {
           "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif",
       }}
     >
-      <header className="px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))]">
+      <header className="ios-safe-top relative px-4 pb-2">
+        <StatusBarBackdrop className="bg-black" />
         <h1 className="text-[34px] font-bold leading-tight tracking-[-0.02em]">
           Stocks
         </h1>

@@ -76,6 +76,7 @@ export type ConversationMemberRow = {
   role: "member" | "admin";
   wrapped_room_key: string;
   last_read_at: string;
+  is_muted: boolean;
 };
 
 export type ConversationMember = ConversationMemberRow & {
@@ -96,6 +97,10 @@ export type MessageRow = {
   is_unsent: boolean;
   unsent_at: string | null;
   unsent_by: string | null;
+  is_view_once: boolean;
+  storage_path: string | null;
+  viewed_by: Array<{ user_id: string; viewed_at: string }>;
+  is_expired: boolean;
   created_at: string;
 };
 
@@ -120,12 +125,15 @@ export type ConversationSummary = ConversationRow & {
   roomKey: CryptoKey | null;
   unread: boolean;
   unreadCount: number;
+  isMuted: boolean;
 };
 
 export type SendInput = {
   type: MessageType;
   payload: MessagePayload;
   replyToId?: string | null;
+  isViewOnce?: boolean;
+  storagePath?: string | null;
 };
 
 export type MediaItem = {

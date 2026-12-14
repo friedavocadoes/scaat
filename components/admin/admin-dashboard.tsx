@@ -26,6 +26,7 @@ import { toast } from "sonner";
 
 import { BrandMark } from "@/components/brand";
 import { SplashLoader } from "@/components/loader";
+import { StatusBarBackdrop } from "@/components/status-bar-backdrop";
 import { UserAvatar } from "@/components/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -473,7 +474,8 @@ export function AdminDashboard() {
             "radial-gradient(closest-side, rgba(245,158,11,0.22), rgba(124,58,237,0.2), transparent)",
         }}
       />
-      <header className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
+      <header className="ios-safe-top relative z-10 mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 pb-4 sm:px-6">
+        <StatusBarBackdrop className="bg-[#050507]" />
         <Link
           href="/"
           className="flex items-center gap-2 rounded-full border border-border bg-white/[0.03] px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"

@@ -19,17 +19,6 @@ const STOCKS_ALERTS = [
   "NFLX -1.31% • Price alert triggered",
 ];
 
-function normalPayload(conversationId: string) {
-  return {
-    title: "Scaat",
-    body: "New encrypted message",
-    icon: "/icons/scaat-192.png",
-    badge: "/icons/scaat-192.png",
-    url: "/",
-    tag: `scaat-${conversationId}`,
-  };
-}
-
 function secretivePayload() {
   const body =
     STOCKS_ALERTS[Math.floor(Math.random() * STOCKS_ALERTS.length)] ??
@@ -69,7 +58,7 @@ export async function POST(request: Request) {
 
   const { data: message } = await supabase
     .from("messages")
-    .select("id, sender_id")
+    .select("id, sender_id, type, ciphertext, iv, is_view_once")
     .eq("id", messageId)
     .eq("conversation_id", conversationId)
     .maybeSingle();
@@ -99,31 +88,90 @@ export async function POST(request: Request) {
 
   const { data: members } = await admin
     .from("conversation_members")
-    .select("user_id")
-    .eq("conversation_id", conversationId)
-    .neq("user_id", user.id);
+    .select("user_id, nickname, is_muted")
+    .eq("conversation_id", conversationId);
   const memberIds = (members ?? []).map((member) => member.user_id as string);
-  if (memberIds.length === 0) return NextResponse.json({ sent: 0 });
+  const recipientIds = memberIds.filter((id) => id !== user.id);
+  if (recipientIds.length === 0) return NextResponse.json({ sent: 0 });
 
-  const { data: profiles } = await admin
-    .from("profiles")
-    .select("id, notifications_enabled")
-    .in("id", memberIds);
-  const enabledIds = (profiles ?? [])
-    .filter((profile) => profile.notifications_enabled !== false)
+  const mutedIds = new Set(
+    (members ?? [])
+      .filter((member) => member.is_muted === true)
+      .map((member) => member.user_id as string),
+  );
+
+  const [profilesResult, conversationResult] = await Promise.all([
+    admin
+      .from("profiles")
+      .select("id, notifications_enabled, display_name, avatar_url")
+      .in("id", memberIds),
+    admin
+      .from("conversations")
+      .select("is_group, group_name, group_avatar")
+      .eq("id", conversationId)
+      .maybeSingle(),
+  ]);
+
+  const profiles = profilesResult.data ?? [];
+  const enabledIds = profiles
+    .filter(
+      (profile) =>
+        recipientIds.includes(profile.id as string) &&
+        profile.notifications_enabled !== false,
+    )
     .map((profile) => profile.id as string);
   if (enabledIds.length === 0) return NextResponse.json({ sent: 0 });
+
+  const conversation = conversationResult.data;
+  const senderMembership = (members ?? []).find(
+    (member) => member.user_id === user.id,
+  );
+  const senderProfile = profiles.find((profile) => profile.id === user.id);
+  const senderName =
+    (senderMembership?.nickname as string | null) ||
+    (senderProfile?.display_name as string) ||
+    "Someone";
+  const groupName = conversation?.is_group
+    ? (conversation.group_name as string | null) || "Group chat"
+    : null;
+  const avatarUrl = conversation?.is_group
+    ? (conversation.group_avatar as string | null) ||
+      "/icons/scaat-192.png"
+    : (senderProfile?.avatar_url as string | null) || "/icons/scaat-192.png";
+
+  const normalPayload: Record<string, unknown> = {
+    mode: "normal",
+    conversationId,
+    isGroup: Boolean(conversation?.is_group),
+    groupName,
+    senderName,
+    avatarUrl,
+    type: message.type,
+    isViewOnce: Boolean(message.is_view_once),
+    ciphertext: message.ciphertext,
+    iv: message.iv,
+    url: `/?chat=${conversationId}`,
+    icon: avatarUrl,
+    badge: "/icons/scaat-192.png",
+    tag: `chat-${conversationId}`,
+  };
+  if (JSON.stringify(normalPayload).length > 3800) {
+    delete normalPayload.ciphertext;
+    delete normalPayload.iv;
+  }
 
   const { data: subscriptions } = await admin
     .from("push_subscriptions")
     .select(
-      "id, endpoint, p256dh, auth, app_mode, is_foreground, last_foreground_at",
+      "id, user_id, endpoint, p256dh, auth, app_mode, is_foreground, last_foreground_at",
     )
     .in("user_id", enabledIds);
 
   let sent = 0;
   await Promise.all(
     (subscriptions ?? []).map(async (subscription) => {
+      if (mutedIds.has(subscription.user_id as string)) return;
+
       const isRecentlyActive =
         subscription.is_foreground === true &&
         subscription.last_foreground_at != null &&
@@ -135,7 +183,7 @@ export async function POST(request: Request) {
       const payload =
         subscription.app_mode === "secretive"
           ? secretivePayload()
-          : normalPayload(conversationId);
+          : normalPayload;
       try {
         await sendNotification(
           {

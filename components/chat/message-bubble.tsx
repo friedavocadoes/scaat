@@ -6,6 +6,7 @@ import {
   AlertCircle,
   Check,
   Copy,
+  Flame,
   MoreHorizontal,
   Plus,
   Reply,
@@ -13,6 +14,7 @@ import {
   SmilePlus,
   Trash2,
   Undo2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -101,6 +103,7 @@ export function MessageBubble({
     unsendMessage,
     restoreMessage,
     nukeMessage,
+    consumeViewOnce,
   } = useChat();
   const mine = message.sender_id === me.id;
   const senderMember = conversation.members.find(
@@ -117,6 +120,22 @@ export function MessageBubble({
   const [dragging, setDragging] = React.useState(false);
   const [nukeOpen, setNukeOpen] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
+  const [viewerOpen, setViewerOpen] = React.useState(false);
+  const [viewerHidden, setViewerHidden] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!viewerOpen) return;
+    const hide = () => setViewerHidden(true);
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") hide();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", hide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", hide);
+    };
+  }, [viewerOpen]);
   const pressTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressStart = React.useRef<{ x: number; y: number } | null>(null);
@@ -308,7 +327,51 @@ export function MessageBubble({
 
   if (message.is_unsent && !isGodAdmin) return null;
 
-  const content = isSticker ? (
+  const viewedByMe =
+    message.viewed_by?.some((entry) => entry.user_id === me.id) ?? false;
+  const viewOnceOpened = message.is_expired || viewedByMe;
+  const senderOpened =
+    message.is_expired || (message.viewed_by?.length ?? 0) > 0;
+  const closeViewer = () => {
+    setViewerOpen(false);
+    void consumeViewOnce(message.id);
+  };
+  const viewOnceContent = message.is_view_once ? (
+    mine ? (
+      <div
+        className={cn(
+          "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs",
+          senderOpened
+            ? "border-border bg-white/[0.03] text-muted-foreground"
+            : "border-amber-400/20 bg-amber-400/[0.06] text-amber-200/80",
+        )}
+      >
+        🔥 Photo • {senderOpened ? "Opened" : "Sent"}
+      </div>
+    ) : viewOnceOpened || !message.payload?.mediaUrl ? (
+      <div className="flex items-center gap-1.5 rounded-full border border-border bg-white/[0.03] px-3 py-1.5 text-xs text-muted-foreground">
+        Opened
+      </div>
+    ) : (
+      <button
+        type="button"
+        onClick={() => {
+          haptics.medium();
+          setViewerHidden(false);
+          setViewerOpen(true);
+        }}
+        className="flex items-center gap-2 rounded-full border border-amber-400/30 bg-gradient-to-r from-amber-500/10 to-rose-500/10 px-3 py-1.5 text-xs text-amber-100 transition-transform active:scale-[0.98]"
+      >
+        <Flame className="size-3.5" />
+        <span>🔥 Photo</span>
+        <span className="text-[10px] text-amber-200/50">Tap to view</span>
+      </button>
+    )
+  ) : null;
+
+  const content = message.is_view_once ? (
+    viewOnceContent
+  ) : isSticker ? (
     message.payload?.mediaUrl ? (
       <button
         type="button"
@@ -744,6 +807,49 @@ export function MessageBubble({
                 Nuke
               </Button>
             </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog
+          open={viewerOpen}
+          onOpenChange={(open) => {
+            if (open) return;
+            closeViewer();
+          }}
+        >
+          <DialogContent
+            showClose={false}
+            className="inset-0 m-0 h-[100dvh] w-screen max-w-none gap-0 rounded-none border-0 bg-black p-0"
+          >
+            <DialogTitle className="sr-only">View once photo</DialogTitle>
+            <DialogDescription className="sr-only">
+              This photo is hidden when the app leaves the foreground and is
+              consumed when you close it.
+            </DialogDescription>
+            <button
+              type="button"
+              onClick={closeViewer}
+              aria-label="Close photo"
+              className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex size-9 items-center justify-center rounded-full bg-black/50 text-white/80 backdrop-blur"
+            >
+              <X className="size-5" />
+            </button>
+            <div
+              className="flex h-full items-center justify-center"
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              {!viewerHidden && message.payload?.mediaUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={message.payload.mediaUrl}
+                  alt="View once"
+                  draggable={false}
+                  className="max-h-full max-w-full select-none object-contain [-webkit-touch-callout:none]"
+                />
+              ) : (
+                <p className="text-xs text-white/40">Photo hidden</p>
+              )}
+            </div>
           </DialogContent>
         </Dialog>
       </div>

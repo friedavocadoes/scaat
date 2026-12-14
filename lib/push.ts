@@ -61,3 +61,19 @@ export async function unsubscribeFromPush() {
   await subscription.unsubscribe();
   return subscription.endpoint;
 }
+
+/** Keeps this device's push row aligned with the current app mode. */
+export async function syncPushAppMode(mode: "normal" | "secretive") {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = await registration.pushManager.getSubscription();
+  if (!subscription) return;
+  await fetch("/api/push/subscribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      subscription: subscription.toJSON(),
+      app_mode: mode,
+    }),
+  }).catch(() => undefined);
+}

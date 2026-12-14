@@ -122,7 +122,7 @@ export function MessageList({
     setShowJump(distance > 400);
   };
 
-  const jumpToMessage = (id: string) => {
+  const jumpToMessage = React.useCallback((id: string) => {
     haptics.light();
     const element = messageRefs.current.get(id);
     if (!element) {
@@ -134,7 +134,17 @@ export function MessageList({
     setTimeout(() => {
       setHighlightedId((current) => (current === id ? null : current));
     }, 2400);
-  };
+  }, []);
+
+  React.useEffect(() => {
+    const handler = (event: Event) => {
+      const id = (event as CustomEvent<{ messageId?: string }>).detail
+        ?.messageId;
+      if (id) jumpToMessage(id);
+    };
+    window.addEventListener("scaat:jump-to-message", handler);
+    return () => window.removeEventListener("scaat:jump-to-message", handler);
+  }, [jumpToMessage]);
 
   const handleLoadOlder = async () => {
     haptics.light();

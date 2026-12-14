@@ -2,7 +2,12 @@
 
 import * as React from "react";
 
-import { isOauthPending, isSecretiveMode, panicToStocks } from "@/lib/secretive";
+import {
+  isMediaPickerPending,
+  isOauthPending,
+  isSecretiveMode,
+  panicToStocks,
+} from "@/lib/secretive";
 
 /**
  * In Secretive Mode, backgrounding the app must never show chat content in
@@ -13,7 +18,7 @@ export function SecretiveGuard() {
   React.useEffect(() => {
     const wipe = () => {
       if (!isSecretiveMode()) return;
-      if (isOauthPending()) return;
+      if (isOauthPending() || isMediaPickerPending()) return;
       panicToStocks();
     };
     const onVisibility = () => {

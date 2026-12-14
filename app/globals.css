@@ -191,6 +191,18 @@ body {
   outline: none;
 }
 
+.ios-safe-top {
+  padding-top: max(0.625rem, env(safe-area-inset-top));
+}
+
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    .ios-safe-top {
+      padding-top: calc(env(safe-area-inset-top) + 16px);
+    }
+  }
+}
+
 button,
 a {
   touch-action: manipulation;
