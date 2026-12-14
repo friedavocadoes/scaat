@@ -45,7 +45,11 @@ async function fileFromImageSrc(src: string): Promise<File | null> {
   }
 }
 
-export function Composer() {
+export function Composer({
+  keyboardOpen = false,
+}: {
+  keyboardOpen?: boolean;
+}) {
   const {
     activeConversation,
     send,
@@ -422,7 +426,14 @@ export function Composer() {
     pendingImage?.file.type.split("/")[1]?.toUpperCase() ?? "IMAGE";
 
   return (
-    <div className="border-t border-border bg-black/85 px-1.5 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl sm:px-3 sm:pb-3 sm:pt-2">
+    <div
+      className={cn(
+        "shrink-0 border-t border-border bg-black/85 backdrop-blur-xl",
+        keyboardOpen
+          ? "px-2.5 py-1.5"
+          : "px-2.5 pt-1.5 pb-[max(8px,calc(env(safe-area-inset-bottom)-12px))]",
+      )}
+    >
       {replyTo && activeConversation ? (
         <div className="mx-auto mb-2 flex max-w-3xl items-center gap-2 rounded-lg border-l-2 border-[#3797F0] bg-white/[0.035] px-2.5 py-1.5">
           <div className="min-w-0 flex-1">
@@ -508,7 +519,7 @@ export function Composer() {
         </div>
       ) : null}
 
-      <div className="mx-auto flex max-w-3xl items-end gap-1 rounded-[26px] border border-border bg-[#121215] px-1 py-1 transition-colors focus-within:border-white/15 sm:px-1.5 sm:py-1.5">
+      <div className="mx-auto flex min-h-10 max-w-3xl items-end gap-1 rounded-[26px] border border-border bg-[#121215] px-1 py-1 transition-colors focus-within:border-white/15 sm:px-1.5 sm:py-1.5">
         <button
           type="button"
           onClick={() => {
@@ -540,7 +551,7 @@ export function Composer() {
           inputMode="text"
           autoCapitalize="sentences"
           spellCheck={false}
-          enterKeyHint={isMobile ? "enter" : "send"}
+          enterKeyHint="send"
           onInput={handleInput}
           onBeforeInput={handleBeforeInput}
           onPaste={handlePaste}
@@ -614,6 +625,8 @@ export function Composer() {
           ref={fileInputRef}
           type="file"
           accept="image/*"
+          tabIndex={-1}
+          aria-hidden
           className="hidden"
           onChange={(event) => {
             const file = event.target.files?.[0];

@@ -26,10 +26,12 @@ export function ChatView({
   onOpenDetails,
   onBack,
   secretive = false,
+  isKeyboardOpen = false,
 }: {
   onOpenDetails: () => void;
   onBack: () => void;
   secretive?: boolean;
+  isKeyboardOpen?: boolean;
 }) {
   const { activeConversation, me, onlineUserIds } = useChat();
 
@@ -86,7 +88,7 @@ export function ChatView({
       />
       <div aria-hidden className="absolute inset-0 bg-black/50" />
 
-      <header className="relative z-10 flex items-center gap-2.5 border-b border-border/80 bg-black/70 px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-xl sm:px-4 md:pt-2.5">
+      <header className="relative z-10 flex shrink-0 items-center gap-2.5 border-b border-border/80 bg-black/70 px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-xl sm:px-4 md:pt-2.5">
         <button
           type="button"
           onClick={onBack}
@@ -163,8 +165,11 @@ export function ChatView({
         </button>
       </header>
 
-      <MessageList key={activeConversation.id} />
-      <Composer key={activeConversation.id} />
+      <MessageList key={activeConversation.id} keyboardOpen={isKeyboardOpen} />
+      <Composer
+        key={activeConversation.id}
+        keyboardOpen={isKeyboardOpen}
+      />
     </section>
   );
 }

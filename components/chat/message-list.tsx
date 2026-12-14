@@ -21,9 +21,12 @@ import {
 } from "@/lib/chat-utils";
 import { cn, formatDayLabel } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
-import { useVisualViewportHeight } from "@/lib/use-visual-viewport";
 
-export function MessageList() {
+export function MessageList({
+  keyboardOpen = false,
+}: {
+  keyboardOpen?: boolean;
+}) {
   const {
     activeConversation,
     messages,
@@ -79,14 +82,17 @@ export function MessageList() {
     element.scrollTo({ top: element.scrollHeight, behavior });
   }, []);
 
-  const viewportHeight = useVisualViewportHeight();
+  const wasKeyboardOpen = React.useRef(keyboardOpen);
 
-  // Keep the newest messages visible when the iOS keyboard resizes the view.
+  // On the false -> true keyboard transition, keep the latest message just
+  // above the composer if the reader was already near the bottom.
   React.useEffect(() => {
-    if (!nearBottomRef.current) return;
-    const frame = requestAnimationFrame(() => scrollToBottom("auto"));
+    const wasOpen = wasKeyboardOpen.current;
+    wasKeyboardOpen.current = keyboardOpen;
+    if (!keyboardOpen || wasOpen || !nearBottomRef.current) return;
+    const frame = requestAnimationFrame(() => scrollToBottom("smooth"));
     return () => cancelAnimationFrame(frame);
-  }, [viewportHeight, scrollToBottom]);
+  }, [keyboardOpen, scrollToBottom]);
 
   React.useEffect(() => {
     if (conversationId !== previousConversationRef.current) {
@@ -112,7 +118,7 @@ export function MessageList() {
     if (!element) return;
     const distance =
       element.scrollHeight - element.scrollTop - element.clientHeight;
-    nearBottomRef.current = distance < 160;
+    nearBottomRef.current = distance < 150;
     setShowJump(distance > 400);
   };
 

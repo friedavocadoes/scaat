@@ -82,6 +82,7 @@ export function PushSettings() {
         throw new Error(json.error ?? "Could not save this device.");
       }
       setStatus("subscribed");
+      window.dispatchEvent(new Event("scaat:push-changed"));
       haptics.success();
     } catch (cause) {
       haptics.error();
@@ -106,6 +107,7 @@ export function PushSettings() {
     try {
       await unsubscribeFromPush();
       setStatus("unsubscribed");
+      window.dispatchEvent(new Event("scaat:push-changed"));
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not disable push.",

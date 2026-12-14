@@ -11,12 +11,13 @@ import { NewChatDialog } from "@/components/chat/new-chat-dialog";
 import { NotificationBanner } from "@/components/chat/notification-banner";
 import { ProfileDialog } from "@/components/chat/profile-dialog";
 import { Sidebar } from "@/components/chat/sidebar";
+import { PushPresenceTracker } from "@/components/PushPresenceTracker";
 import { Button } from "@/components/ui/button";
 import type { Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 import { useMediaQuery } from "@/lib/use-media-query";
-import { useVisualViewportHeight } from "@/lib/use-visual-viewport";
+import { useVisualViewport } from "@/hooks/useVisualViewport";
 
 function EmptyState({ onNewChat }: { onNewChat: () => void }) {
   return (
@@ -55,7 +56,7 @@ function ChatShellInner({
   const [newChatOpen, setNewChatOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
   const isMobile = useMediaQuery("(max-width: 767px)");
-  const viewportHeight = useVisualViewportHeight();
+  const { height, offsetTop, isKeyboardOpen } = useVisualViewport();
   const detailsOpen = Boolean(activeId) && detailsFor === activeId;
 
   // Keep the page itself from panning when the iOS keyboard opens; the shell
@@ -91,8 +92,10 @@ function ChatShellInner({
 
   return (
     <div
-      style={viewportHeight ? { height: `${viewportHeight}px` } : undefined}
-      className="flex h-dvh w-full touch-manipulation overflow-hidden bg-black text-foreground [-webkit-tap-highlight-color:transparent]"
+      style={
+        height > 0 ? { height: `${height}px`, top: `${offsetTop}px` } : undefined
+      }
+      className="fixed inset-x-0 z-0 flex h-dvh w-full touch-manipulation flex-col overflow-hidden overscroll-none bg-black text-foreground [-webkit-tap-highlight-color:transparent] md:flex-row"
     >
       <aside
         className={cn(
@@ -123,6 +126,7 @@ function ChatShellInner({
             <ChatView
               key={activeId}
               secretive={secretiveMode}
+              isKeyboardOpen={isKeyboardOpen}
               onOpenDetails={() => {
                 haptics.light();
                 setDetailsFor((current) =>
@@ -154,6 +158,7 @@ function ChatShellInner({
         onUpdated={onProfileUpdated}
       />
       <NotificationBanner />
+      <PushPresenceTracker />
     </div>
   );
 }

@@ -116,12 +116,22 @@ export async function POST(request: Request) {
 
   const { data: subscriptions } = await admin
     .from("push_subscriptions")
-    .select("id, endpoint, p256dh, auth, app_mode")
+    .select(
+      "id, endpoint, p256dh, auth, app_mode, is_foreground, last_foreground_at",
+    )
     .in("user_id", enabledIds);
 
   let sent = 0;
   await Promise.all(
     (subscriptions ?? []).map(async (subscription) => {
+      const isRecentlyActive =
+        subscription.is_foreground === true &&
+        subscription.last_foreground_at != null &&
+        Date.now() -
+          new Date(subscription.last_foreground_at as string).getTime() <
+          45_000;
+      if (isRecentlyActive) return;
+
       const payload =
         subscription.app_mode === "secretive"
           ? secretivePayload()
