@@ -28,6 +28,7 @@ import type {
   InAppNotification,
   MessageRow,
   Profile,
+  PublicProfile,
   ReactionMap,
   SendInput,
 } from "@/lib/types";
@@ -63,9 +64,9 @@ type ChatContextValue = {
   dismissNotification: () => void;
   notifyTyping: () => void;
   refreshConversations: () => Promise<void>;
-  createDm: (profile: Profile) => Promise<string>;
+  createDm: (profile: PublicProfile) => Promise<string>;
   createGroup: (
-    profiles: Profile[],
+    profiles: PublicProfile[],
     groupName: string,
     groupAvatar: string | null,
   ) => Promise<string>;
@@ -75,9 +76,9 @@ type ChatContextValue = {
     group_name?: string;
     group_avatar?: string | null;
   }) => Promise<void>;
-  addMembers: (profiles: Profile[]) => Promise<void>;
+  addMembers: (profiles: PublicProfile[]) => Promise<void>;
   leaveChat: () => Promise<void>;
-  searchUsers: (query: string) => Promise<Profile[]>;
+  searchUsers: (query: string) => Promise<PublicProfile[]>;
 };
 
 const ChatContext = React.createContext<ChatContextValue | null>(null);
@@ -443,6 +444,7 @@ export function ChatProvider({
             ? {
                 ...conversation,
                 unread: false,
+                unreadCount: 0,
                 members: conversation.members.map((member) =>
                   member.user_id === me.id
                     ? { ...member, last_read_at: stamp }
@@ -574,6 +576,15 @@ export function ChatProvider({
     if (id === activeIdRef.current) return;
     activeIdRef.current = id;
     setActiveId(id);
+    if (id) {
+      setConversations((prev) =>
+        prev.map((conversation) =>
+          conversation.id === id
+            ? { ...conversation, unread: false, unreadCount: 0 }
+            : conversation,
+        ),
+      );
+    }
     setReplyTo(null);
     setMessages([]);
     setLoadingMessages(Boolean(id));
@@ -688,6 +699,7 @@ export function ChatProvider({
                   lastMessage: { ...row, payload: input.payload },
                   updated_at: row.created_at,
                   unread: false,
+                  unreadCount: 0,
                 }
               : c,
           ),
@@ -869,7 +881,7 @@ export function ChatProvider({
   );
 
   const createDm = React.useCallback(
-    async (profile: Profile) => {
+    async (profile: PublicProfile) => {
       const id = await createDirectConversation(supabase, me, profile);
       haptics.success();
       await refreshConversations();
@@ -879,7 +891,7 @@ export function ChatProvider({
   );
 
   const createGroup = React.useCallback(
-    async (profiles: Profile[], groupName: string, groupAvatar: string | null) => {
+    async (profiles: PublicProfile[], groupName: string, groupAvatar: string | null) => {
       const id = await createGroupConversation(
         supabase,
         me,
@@ -973,7 +985,7 @@ export function ChatProvider({
   );
 
   const addMembers = React.useCallback(
-    async (profiles: Profile[]) => {
+    async (profiles: PublicProfile[]) => {
       const conversation = conversationsRef.current.find(
         (c) => c.id === activeIdRef.current,
       );

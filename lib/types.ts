@@ -8,15 +8,22 @@ export type Json =
 
 export type MessageType = "text" | "gif" | "sticker" | "image" | "system";
 
-export type Profile = {
+export type ApprovalStatus = "pending" | "approved" | "rejected";
+
+export type PublicProfile = {
   id: string;
   username: string;
   display_name: string;
   avatar_url: string | null;
   public_key: JsonWebKey | null;
   is_hidden: boolean;
-  notifications_enabled: boolean;
   updated_at: string;
+};
+
+export type Profile = PublicProfile & {
+  notifications_enabled: boolean;
+  approval_status: ApprovalStatus;
+  approved_at: string | null;
 };
 
 export type GodUser = {
@@ -28,6 +35,9 @@ export type GodUser = {
   is_hidden: boolean;
   updated_at: string;
   last_sign_in_at: string | null;
+  approval_status: ApprovalStatus;
+  approved_at: string | null;
+  signed_up_at: string | null;
 };
 
 export type LoginAccount = {
@@ -69,7 +79,7 @@ export type ConversationMemberRow = {
 };
 
 export type ConversationMember = ConversationMemberRow & {
-  profile: Profile | null;
+  profile: PublicProfile | null;
 };
 
 export type ReactionMap = Record<string, string[]>;
@@ -109,6 +119,7 @@ export type ConversationSummary = ConversationRow & {
   lastMessage: ChatMessage | null;
   roomKey: CryptoKey | null;
   unread: boolean;
+  unreadCount: number;
 };
 
 export type SendInput = {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Check,
   Crown,
   Eye,
   Inbox,
@@ -16,8 +17,10 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  UserCheck,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -51,22 +54,25 @@ import type {
   LoginAccount,
   MessageRow,
   Profile,
+  PublicProfile,
 } from "@/lib/types";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
+import { usePendingApprovals } from "@/hooks/usePendingApprovals";
 
-type Tab = "vault" | "users" | "allowlist";
+type Tab = "requests" | "vault" | "users" | "allowlist";
 
 type UnsentItem = {
   message: ChatMessage;
   conversation: ConversationSummary;
-  sender: Profile | null;
+  sender: PublicProfile | null;
 };
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof Eye }> = [
+  { id: "requests", label: "Requests", icon: UserCheck },
   { id: "vault", label: "Unsent Vault", icon: Eye },
   { id: "users", label: "Users & Stealth", icon: Users },
-  { id: "allowlist", label: "Invite Allowlist", icon: Mail },
+  { id: "allowlist", label: "Auto-Approve", icon: Mail },
 ];
 
 export function AdminDashboard() {
@@ -78,6 +84,9 @@ export function AdminDashboard() {
     ConversationSummary[]
   >([]);
   const [tab, setTab] = React.useState<Tab>("vault");
+  const pendingCount = usePendingApprovals(true);
+  const [showRejected, setShowRejected] = React.useState(false);
+  const autoSelectedRequests = React.useRef(false);
 
   const [unsent, setUnsent] = React.useState<UnsentItem[]>([]);
   const [vaultLoading, setVaultLoading] = React.useState(false);
@@ -151,7 +160,15 @@ export function AdminDashboard() {
     try {
       const { data, error } = await supabase.rpc("god_list_users");
       if (error) throw new Error(error.message);
-      setUsers((data ?? []) as GodUser[]);
+      const list = (data ?? []) as GodUser[];
+      setUsers(list);
+      if (
+        !autoSelectedRequests.current &&
+        list.some((user) => user.approval_status === "pending")
+      ) {
+        autoSelectedRequests.current = true;
+        setTab("requests");
+      }
     } catch (cause) {
       toast.error(
         cause instanceof Error ? cause.message : "Could not load users.",
@@ -294,6 +311,43 @@ export function AdminDashboard() {
     );
   };
 
+  const setApproval = async (
+    user: GodUser,
+    status: "approved" | "rejected",
+  ) => {
+    if (status === "approved") haptics.success();
+    else haptics.medium();
+    const stamp = new Date().toISOString();
+    const { error } = await supabase
+      .from("profiles")
+      .update({
+        approval_status: status,
+        approved_at: status === "approved" ? stamp : null,
+      })
+      .eq("id", user.id);
+    if (error) {
+      haptics.error();
+      toast.error(error.message);
+      return;
+    }
+    setUsers((prev) =>
+      prev.map((entry) =>
+        entry.id === user.id
+          ? {
+              ...entry,
+              approval_status: status,
+              approved_at: status === "approved" ? stamp : null,
+            }
+          : entry,
+      ),
+    );
+    toast.success(
+      status === "approved"
+        ? `@${user.username} approved`
+        : `@${user.username} rejected`,
+    );
+  };
+
   const addEmail = async () => {
     const email = newEmail.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -404,6 +458,11 @@ export function AdminDashboard() {
     );
   });
 
+  const requestUsers = users.filter(
+    (user) =>
+      user.approval_status === (showRejected ? "rejected" : "pending"),
+  );
+
   return (
     <div className="relative min-h-dvh overflow-x-hidden bg-[#050507] pb-16">
       <div
@@ -461,7 +520,7 @@ export function AdminDashboard() {
           ))}
         </div>
 
-        <div className="mb-4 flex gap-1 rounded-xl border border-border bg-black/40 p-1">
+        <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-border bg-black/40 p-1 sm:flex">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -469,9 +528,10 @@ export function AdminDashboard() {
               onClick={() => {
                 haptics.light();
                 setTab(id);
+                if (id === "requests" || id === "users") void loadUsers();
               }}
               className={cn(
-                "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-medium transition-colors sm:text-xs",
+                "flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[11px] font-medium transition-colors sm:flex-1 sm:text-xs",
                 tab === id
                   ? "bg-white/[0.08] text-foreground"
                   : "text-muted-foreground hover:text-foreground",
@@ -479,9 +539,169 @@ export function AdminDashboard() {
             >
               <Icon className="size-3.5" />
               <span className="truncate">{label}</span>
+              {id === "requests" && pendingCount > 0 ? (
+                <span className="flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                  {pendingCount > 9 ? "9+" : pendingCount}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
+
+        {tab === "requests" ? (
+          <section className="rounded-2xl border border-border bg-[#0A0A0C]/80 p-3 sm:p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold">Access Requests</h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Approve or reject new signups. Approved accounts unlock
+                  instantly.
+                </p>
+              </div>
+              <div className="flex items-center gap-1 rounded-lg border border-border bg-black/30 p-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.selection();
+                    setShowRejected(false);
+                  }}
+                  className={cn(
+                    "rounded-md px-2 py-1 text-[10px] font-medium transition-colors",
+                    !showRejected
+                      ? "bg-white/[0.08] text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  Pending
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.selection();
+                    setShowRejected(true);
+                  }}
+                  className={cn(
+                    "rounded-md px-2 py-1 text-[10px] font-medium transition-colors",
+                    showRejected
+                      ? "bg-white/[0.08] text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  Rejected
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.light();
+                    void loadUsers();
+                  }}
+                  className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+                  aria-label="Refresh requests"
+                >
+                  <RefreshCw
+                    className={cn("size-3", usersLoading && "animate-spin")}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {usersLoading ? (
+              <div className="space-y-2">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <Skeleton key={index} className="h-24 rounded-xl" />
+                ))}
+              </div>
+            ) : requestUsers.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+                <UserCheck className="size-6 text-white/20" />
+                <p className="text-xs text-muted-foreground">
+                  {showRejected ? "No rejected accounts." : "No pending requests."}
+                </p>
+              </div>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {requestUsers.map((user) => (
+                  <div
+                    key={user.id}
+                    className="rounded-xl border border-border bg-white/[0.02] p-3"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <UserAvatar
+                        name={user.display_name}
+                        src={user.avatar_url}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">
+                          {user.display_name}
+                        </p>
+                        <p className="truncate text-[11px] text-muted-foreground">
+                          @{user.username} ·{" "}
+                          {user.email.endsWith("@scaat-login.invalid")
+                            ? "username login"
+                            : "Google"}
+                        </p>
+                        <p className="truncate text-[10px] text-white/25">
+                          {formatRelativeTime(
+                            user.signed_up_at ?? user.updated_at,
+                          )}{" "}
+                          · {user.email}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-2.5 flex gap-1.5">
+                      {showRejected ? (
+                        <>
+                          <Button
+                            size="sm"
+                            className="h-7 flex-1 text-[11px]"
+                            onClick={() => void setApproval(user, "approved")}
+                          >
+                            <Check className="size-3" />
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="h-7 text-[11px]"
+                            onClick={() =>
+                              setDeleteTarget({
+                                userId: user.id,
+                                label: `@${user.username}`,
+                              })
+                            }
+                          >
+                            <Trash2 className="size-3" />
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <Button
+                            size="sm"
+                            className="h-7 flex-1 text-[11px]"
+                            onClick={() => void setApproval(user, "approved")}
+                          >
+                            <Check className="size-3" />
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="h-7 flex-1 text-[11px]"
+                            onClick={() => void setApproval(user, "rejected")}
+                          >
+                            <X className="size-3" />
+                            Reject
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : null}
 
         {tab === "vault" ? (
           <section className="rounded-2xl border border-border bg-[#0A0A0C]/80 p-3 sm:p-4">
@@ -708,16 +928,26 @@ export function AdminDashboard() {
                       size="md"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-1.5 truncate text-sm font-medium">
+                      <p className="flex flex-wrap items-center gap-1.5 truncate text-sm font-medium">
                         {user.display_name}
-                        {user.is_hidden ? (
-                          <Badge
-                            variant="secondary"
-                            className="px-1.5 py-0 text-[9px]"
-                          >
-                            stealth
-                          </Badge>
-                        ) : null}
+                        <Badge
+                          variant={user.is_hidden ? "secondary" : "outline"}
+                          className="px-1.5 py-0 text-[9px]"
+                        >
+                          {user.is_hidden ? "Private" : "Public"}
+                        </Badge>
+                        <Badge
+                          variant={
+                            user.approval_status === "approved"
+                              ? "success"
+                              : user.approval_status === "pending"
+                                ? "secondary"
+                                : "outline"
+                          }
+                          className="px-1.5 py-0 text-[9px]"
+                        >
+                          {user.approval_status}
+                        </Badge>
                       </p>
                       <p className="truncate text-[11px] text-muted-foreground">
                         @{user.username} ·{" "}

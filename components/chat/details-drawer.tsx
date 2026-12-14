@@ -34,7 +34,7 @@ import {
   memberName,
   otherMembers,
 } from "@/lib/chat-utils";
-import type { ConversationMember, Profile } from "@/lib/types";
+import type { ConversationMember, PublicProfile } from "@/lib/types";
 import { WALLPAPER_PRESETS } from "@/lib/wallpapers";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
@@ -64,7 +64,7 @@ export function DetailsDrawer({
   const [nicknameBusy, setNicknameBusy] = React.useState(false);
 
   const [addOpen, setAddOpen] = React.useState(false);
-  const [pendingMembers, setPendingMembers] = React.useState<Profile[]>([]);
+  const [pendingMembers, setPendingMembers] = React.useState<PublicProfile[]>([]);
   const [addBusy, setAddBusy] = React.useState(false);
 
   const [groupNameBusy, setGroupNameBusy] = React.useState(false);

@@ -19,6 +19,9 @@ export function enterSecretiveMode() {
   } catch {
     /* storage can be unavailable in private mode */
   }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("scaat:secretive-changed"));
+  }
 }
 
 export function markOauthPending() {

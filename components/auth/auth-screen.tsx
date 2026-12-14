@@ -123,7 +123,7 @@ export function AuthScreen({ error }: { error?: string | null }) {
         </Link>
 
         <p className="mt-5 max-w-xs text-xs text-zinc-500 text-center leading-relaxed">
-          invite only, send me a mail, nah i dont check emails text me on
+          request access, send me a mail, nah i dont check emails text me on
           instagram lol{" "}
           <a
             href="https://instagram.com/seav3n"

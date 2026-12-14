@@ -1,8 +1,8 @@
 # Scaat
 
-A private, invite-only, Instagram-DM-style chat app. Messages are encrypted in
-the browser with AES-GCM before they ever reach Supabase, and only invited
-Google accounts can create a session.
+A private, approval-gated, Instagram-DM-style chat app. Messages are encrypted in
+the browser with AES-GCM before they ever reach Supabase, and new accounts wait
+for @creator's approval before unlocking.
 
 Built to run entirely on free tiers: **Vercel Hobby** + **Supabase Free Tier**.
 
@@ -23,8 +23,8 @@ Built to run entirely on free tiers: **Vercel Hobby** + **Supabase Free Tier**.
   or nuke unsent messages.
 - **Stealth accounts**: hide yourself from directory search; exact @username
   lookup still works.
-- **God Mode** at `/admin` (server- and client-gated): unsent vault, user
-  directory, and invite allowlist management.
+- **God Mode** at `/admin` (server- and client-gated): unsent vault, approval
+  requests, user directory, and VIP auto-approve management.
 - **Dual-mode PWA**: installable as normal Scaat or as the Stocks decoy; Web
   Push with per-mode routing; Secretive Mode wipes on background and keeps
   push subscriptions for disguised alerts.
@@ -54,12 +54,17 @@ Shadcn-style UI · Lucide · Framer Motion · Emoji Mart · KLIPY · Vercel.
    [`supabase/migrations/002_admin_stealth_unsend.sql`](supabase/migrations/002_admin_stealth_unsend.sql),
    [`supabase/migrations/003_username_login.sql`](supabase/migrations/003_username_login.sql),
    and
-   [`supabase/migrations/004_pwa_push_stealth.sql`](supabase/migrations/004_pwa_push_stealth.sql).
+   [`supabase/migrations/004_pwa_push_stealth.sql`](supabase/migrations/004_pwa_push_stealth.sql),
+   [`supabase/migrations/005_push_foreground_state.sql`](supabase/migrations/005_push_foreground_state.sql),
+   and
+   [`supabase/migrations/006_approval_queue_and_private_default.sql`](supabase/migrations/006_approval_queue_and_private_default.sql).
    They are idempotent and create every table, trigger, RLS policy, Realtime
    publication entry, and Storage bucket.
    Migration 002 seeds `desertncamel@gmail.com` in the allowlist so the creator
    account can sign in immediately.
-3. Seed the allowlist with the Google emails you want to invite:
+3. `allowed_emails` is now a **VIP auto-approve list**, not a signup gate.
+   Anyone can sign up and wait for approval; emails in this table skip the
+   queue:
 
    ```sql
    insert into public.allowed_emails (email)
@@ -67,8 +72,8 @@ Shadcn-style UI · Lucide · Framer Motion · Emoji Mart · KLIPY · Vercel.
    on conflict (email) do nothing;
    ```
 
-   Anyone not in this table is rejected at signup with
-   `Access denied: email not invited`.
+   New accounts are private (`is_hidden = true`) and `pending` until @creator
+   approves them from **God Mode → Requests**.
 
 ## 2. Google OAuth
 
@@ -106,13 +111,13 @@ still runs for Google sign-in but those server features return 503.
 
 ### Username / code login
 
-God Mode can create a login account with just a username (no email). The
-invited person opens `/login`, enters `@username` and any 6-digit code (blank is
-accepted on the first login), then sets their own 6-digit passcode. Subsequent
-logins require that passcode. This flow uses a synthetic Supabase auth email
-and a magic-link token generated server-side, so it needs the service role key.
-Keep Supabase's Email provider enabled (the app never shows an email form; it
-only generates tokens).
+God Mode can also pre-create or reserve a login account with just a username.
+The invited person opens `/login`, enters `@username` and any 6-digit code
+(blank is accepted on the first login), then sets their own 6-digit passcode.
+Subsequent logins require that passcode. This flow uses a synthetic Supabase
+auth email and a magic-link token generated server-side, so it needs the
+service role key. Keep Supabase's Email provider enabled (the app never shows
+an email form; it only generates tokens).
 
 ### PWA, push and the Stocks decoy
 
@@ -166,8 +171,10 @@ RLS-checked to the uploader's `auth.uid()` folder.
 
 ## Security model
 
-1. **Invite only** — `allowed_emails` has RLS with no client policies, and a
-   `BEFORE INSERT` trigger on `auth.users` raises if the email is not invited.
+1. **Approval queue** — signups are open, but new profiles start `pending` and
+   private. RLS on conversations, members and messages requires
+   `is_approved_user()`; pending users can only see/update their own profile.
+   `allowed_emails`, the creator email, and `@creator` auto-approve.
 2. **RLS everywhere** — every public table has RLS. A `SECURITY DEFINER`
    `is_conversation_member(uuid)` helper prevents recursive
    `conversation_members` policies. Column grants keep `email`,
@@ -204,6 +211,6 @@ app/admin/              server-gated God Mode dashboard
 app/login/              username + 6-digit passcode login
 components/             auth/landing, onboarding, chat, admin, shadcn-style primitives
 lib/                    crypto, IndexedDB, Supabase clients, data access, KLIPY
-supabase/migrations/    001 base · 002 admin/stealth/unsend · 003 username login · 004 push
+supabase/migrations/    001 base · 002 admin/unsend · 003 username login · 004 push · 005 presence · 006 approval
 proxy.ts                Supabase SSR session refresh (Next 16 "middleware")
 ```

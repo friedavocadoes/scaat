@@ -7,7 +7,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useChat } from "@/components/chat/chat-provider";
-import type { Profile } from "@/lib/types";
+import type { PublicProfile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 
@@ -20,7 +20,7 @@ export function UserSearch({
   autoFocus = false,
 }: {
   selectedIds: Set<string>;
-  onToggle: (profile: Profile) => void;
+  onToggle: (profile: PublicProfile) => void;
   excludeIds?: string[];
   multiple?: boolean;
   placeholder?: string;
@@ -28,7 +28,7 @@ export function UserSearch({
 }) {
   const { searchUsers } = useChat();
   const [query, setQuery] = React.useState("");
-  const [results, setResults] = React.useState<Profile[]>([]);
+  const [results, setResults] = React.useState<PublicProfile[]>([]);
   const [loading, setLoading] = React.useState(true);
   const requestIdRef = React.useRef(0);
 

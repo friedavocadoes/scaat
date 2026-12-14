@@ -4,15 +4,16 @@ import * as React from "react";
 import { TerminalSquare } from "lucide-react";
 
 import { signOutAction } from "@/app/actions/auth";
+import { ApprovalGate } from "@/components/ApprovalGate";
 import { AuthScreen } from "@/components/auth/auth-screen";
-import { InviteOnlyScreen } from "@/components/auth/invite-only-screen";
 import { LoginPasscodeScreen } from "@/components/auth/login-passcode-screen";
 import { PinUnlockScreen } from "@/components/auth/pin-unlock-screen";
 import { ChatShell } from "@/components/chat/chat-shell";
 import { SplashLoader } from "@/components/loader";
+import { KeySetupScreen } from "@/components/onboarding/key-setup-screen";
 import { OnboardingScreen } from "@/components/onboarding/onboarding-screen";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { fetchProfile, getMyLoginState, isMyEmailAllowed } from "@/lib/chat-api";
+import { fetchProfile, getMyLoginState } from "@/lib/chat-api";
 import { clearIdentityKey, getCachedIdentityKey } from "@/lib/idb";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
@@ -25,8 +26,9 @@ import type { Profile } from "@/lib/types";
 type AppState =
   | { stage: "loading" }
   | { stage: "signed_out"; error?: string | null }
-  | { stage: "invite_only" }
   | { stage: "onboarding"; userId: string; email: string; reservedUsername?: string | null }
+  | { stage: "approval"; profile: Profile }
+  | { stage: "key_setup"; profile: Profile }
   | { stage: "passcode_setup"; username: string }
   | { stage: "locked"; profile: Profile }
   | { stage: "ready"; profile: Profile; privateKey: CryptoKey };
@@ -50,9 +52,9 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 KLIPY_API_KEY=...`}
         </pre>
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-          Run <code className="text-foreground">supabase/migrations/001_init.sql</code>{" "}
-          in the Supabase SQL editor and add at least one row to{" "}
-          <code className="text-foreground">allowed_emails</code>.
+          Run the Scaat migrations in{" "}
+          <code className="text-foreground">supabase/migrations/</code> in the
+          Supabase SQL editor, then sign in to request access.
         </p>
       </div>
     </div>
@@ -103,22 +105,15 @@ export function AppRoot() {
           if (authError) {
             const cancelledError =
               authError === "missing_code" || authError.includes("access_denied");
-            setState(
-              cancelledError
-                ? { stage: "signed_out", error: "Sign-in was cancelled." }
-                : { stage: "invite_only" },
-            );
+            setState({
+              stage: "signed_out",
+              error: cancelledError
+                ? "Sign-in was cancelled."
+                : "Sign-in didn’t finish. Try again.",
+            });
           } else {
             setState({ stage: "signed_out" });
           }
-          return;
-        }
-
-        const allowed = await isMyEmailAllowed(supabase);
-        if (cancelled) return;
-        if (!allowed) {
-          await supabase.auth.signOut();
-          if (!cancelled) setState({ stage: "invite_only" });
           return;
         }
 
@@ -134,13 +129,21 @@ export function AppRoot() {
 
         const profile = await fetchProfile(supabase, user.id);
         if (cancelled) return;
-        if (!profile || !profile.public_key) {
+        if (!profile) {
           setState({
             stage: "onboarding",
             userId: user.id,
             email: user.email ?? "",
             reservedUsername: loginState?.username ?? null,
           });
+          return;
+        }
+        if (profile.approval_status !== "approved") {
+          setState({ stage: "approval", profile });
+          return;
+        }
+        if (!profile.public_key) {
+          setState({ stage: "key_setup", profile });
           return;
         }
 
@@ -200,6 +203,24 @@ export function AppRoot() {
     setState({ stage: "signed_out" });
   }, []);
 
+  const handleApproved = React.useCallback(async (profile: Profile) => {
+    const supabase = getSupabaseBrowserClient();
+    const fresh = await fetchProfile(supabase, profile.id);
+    if (!fresh) return;
+    if (!fresh.public_key) {
+      setState({ stage: "key_setup", profile: fresh });
+      return;
+    }
+    const cached = isSecretiveMode()
+      ? undefined
+      : await getCachedIdentityKey(fresh.id).catch(() => undefined);
+    if (cached) {
+      setState({ stage: "ready", profile: fresh, privateKey: cached });
+    } else {
+      setState({ stage: "locked", profile: fresh });
+    }
+  }, []);
+
   let content: React.ReactNode;
   if (!configured) {
     content = <ConfigNeededScreen />;
@@ -211,19 +232,36 @@ export function AppRoot() {
       case "signed_out":
         content = <AuthScreen error={state.error} />;
         break;
-      case "invite_only":
-        content = (
-          <InviteOnlyScreen
-            onBack={() => setState({ stage: "signed_out" })}
-          />
-        );
-        break;
       case "onboarding":
         content = (
           <OnboardingScreen
             userId={state.userId}
             email={state.email}
             reservedUsername={state.reservedUsername}
+            onSignOut={() => void handleSignOut()}
+            onComplete={(profile) => {
+              if (profile.approval_status !== "approved") {
+                setState({ stage: "approval", profile });
+              } else {
+                void handleApproved(profile);
+              }
+            }}
+          />
+        );
+        break;
+      case "approval":
+        content = (
+          <ApprovalGate
+            profile={state.profile}
+            onApproved={() => void handleApproved(state.profile)}
+            onSignOut={() => void handleSignOut()}
+          />
+        );
+        break;
+      case "key_setup":
+        content = (
+          <KeySetupScreen
+            profile={state.profile}
             onSignOut={() => void handleSignOut()}
             onComplete={(profile, privateKey) =>
               setState({ stage: "ready", profile, privateKey })

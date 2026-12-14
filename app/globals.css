@@ -187,10 +187,8 @@ body {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-.composer-editor[data-empty="true"]::before {
-  content: attr(data-placeholder);
-  color: rgba(142, 142, 147, 0.7);
-  pointer-events: none;
+.composer-editor:focus {
+  outline: none;
 }
 
 button,

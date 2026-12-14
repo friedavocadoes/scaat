@@ -27,5 +27,26 @@ export function SecretiveGuard() {
     };
   }, []);
 
+  // Keep the tab disguised as Stocks everywhere in Secretive Mode, including
+  // the login/landing screens. Metadata updates are overridden as they happen.
+  React.useEffect(() => {
+    const enforce = () => {
+      if (!isSecretiveMode()) return;
+      if (document.title !== "Stocks") document.title = "Stocks";
+    };
+    enforce();
+    const observer = new MutationObserver(enforce);
+    observer.observe(document.head, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    window.addEventListener("scaat:secretive-changed", enforce);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scaat:secretive-changed", enforce);
+    };
+  }, []);
+
   return null;
 }

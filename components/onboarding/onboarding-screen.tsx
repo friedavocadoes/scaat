@@ -7,25 +7,16 @@ import { Camera, Loader2, Lock, Sparkles, UserRound } from "lucide-react";
 import { BrandMark } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { PinInput } from "@/components/ui/pin-input";
 import { UserAvatar } from "@/components/user-avatar";
 import {
   fetchProfile,
   insertProfile,
   uploadCompressedImage,
 } from "@/lib/chat-api";
-import {
-  exportPublicKeyJwk,
-  generateIdentityKeyPair,
-  hardenPrivateKey,
-  wrapPrivateKeyWithPin,
-} from "@/lib/crypto";
-import { cacheIdentityKey } from "@/lib/idb";
-import { canPersistKeys } from "@/lib/secretive";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import type { Profile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
-import type { Profile } from "@/lib/types";
 
 const USERNAME_PATTERN = /^[a-z0-9._]{3,30}$/;
 
@@ -39,15 +30,13 @@ export function OnboardingScreen({
   userId: string;
   email: string;
   reservedUsername?: string | null;
-  onComplete: (profile: Profile, privateKey: CryptoKey) => void;
+  onComplete: (profile: Profile) => void;
   onSignOut: () => void;
 }) {
   const [avatarFile, setAvatarFile] = React.useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = React.useState<string | null>(null);
   const [username, setUsername] = React.useState(reservedUsername ?? "");
   const [displayName, setDisplayName] = React.useState("");
-  const [pin, setPin] = React.useState("");
-  const [confirmPin, setConfirmPin] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [status, setStatus] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -65,14 +54,8 @@ export function OnboardingScreen({
   };
 
   const usernameValid = USERNAME_PATTERN.test(username);
-  const pinValid = /^\d{6}$/.test(pin);
-  const pinsMatch = pin.length === 6 && pin === confirmPin;
   const canSubmit =
-    usernameValid &&
-    displayName.trim().length > 0 &&
-    pinValid &&
-    pinsMatch &&
-    !busy;
+    usernameValid && displayName.trim().length > 0 && !busy;
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -81,17 +64,6 @@ export function OnboardingScreen({
     setBusy(true);
     try {
       const supabase = getSupabaseBrowserClient();
-
-      setStatus("Generating your encryption keys…");
-      const keyPair = await generateIdentityKeyPair();
-      const publicKeyJwk = await exportPublicKeyJwk(keyPair.publicKey);
-
-      setStatus("Protecting your private key…");
-      const { encryptedPrivateKey, salt } = await wrapPrivateKeyWithPin(
-        keyPair.privateKey,
-        pin,
-      );
-      const hardenedKey = await hardenPrivateKey(keyPair.privateKey);
 
       let avatarUrl: string | null = null;
       if (avatarFile) {
@@ -104,27 +76,19 @@ export function OnboardingScreen({
         );
       }
 
-      setStatus("Creating your profile…");
+      setStatus("Saving your identity…");
       await insertProfile(supabase, {
         id: userId,
         email,
         username,
         display_name: displayName.trim(),
         avatar_url: avatarUrl,
-        public_key: publicKeyJwk,
-        encrypted_private_key: encryptedPrivateKey,
-        key_salt: salt,
       });
 
-      // IndexedDB may be unavailable (private browsing/quota); the key still
-      // works for this session from memory. Secretive Mode never persists it.
-      if (canPersistKeys()) {
-        await cacheIdentityKey(userId, hardenedKey).catch(() => undefined);
-      }
       const profile = await fetchProfile(supabase, userId);
       if (!profile) throw new Error("Profile was created but could not be loaded.");
       haptics.success();
-      onComplete(profile, hardenedKey);
+      onComplete(profile);
     } catch (cause) {
       haptics.error();
       const message =
@@ -154,16 +118,16 @@ export function OnboardingScreen({
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 260, damping: 26 }}
-        className="relative z-10 w-full max-w-[460px]"
+        className="relative z-10 w-full max-w-[440px]"
       >
         <div className="mb-6 flex flex-col items-center text-center">
           <BrandMark className="mb-4 size-12 rounded-2xl" />
           <h1 className="text-2xl font-semibold tracking-tight">
-            Finish setting up
+            Who&apos;s requesting access?
           </h1>
-          <p className="mt-1.5 max-w-[320px] text-sm leading-relaxed text-muted-foreground">
-            Choose how you show up, then protect your chats with a PIN only you
-            know.
+          <p className="mt-1.5 max-w-[330px] text-sm leading-relaxed text-muted-foreground">
+            Pick your handle and name. New accounts are private by default and
+            wait for @creator&apos;s approval.
           </p>
         </div>
 
@@ -257,39 +221,10 @@ export function OnboardingScreen({
               ) : null}
             </label>
 
-            <div className="rounded-xl border border-border/80 bg-black/30 p-3.5">
-              <div className="mb-3 flex items-center gap-2">
-                <Lock className="size-3.5 text-[#7CC0FF]" />
-                <span className="text-xs font-medium">
-                  Your 6-digit recovery PIN
-                </span>
-              </div>
-              <div className="flex justify-center">
-                <PinInput
-                  value={pin}
-                  onChange={(value) => setPin(value)}
-                  disabled={busy}
-                  ariaLabel="New PIN"
-                />
-              </div>
-              <div className="mt-3 flex justify-center">
-                <PinInput
-                  value={confirmPin}
-                  onChange={(value) => setConfirmPin(value)}
-                  disabled={busy}
-                  ariaLabel="Confirm PIN"
-                  invalid={confirmPin.length === 6 && !pinsMatch}
-                />
-              </div>
-              <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">
-                Encrypts your private key on this device. It can never be
-                recovered or reset by us.
-              </p>
-              {confirmPin.length === 6 && !pinsMatch ? (
-                <p className="mt-1 text-center text-[11px] text-[#ff8a8a]">
-                  PINs don’t match.
-                </p>
-              ) : null}
+            <div className="rounded-xl border border-border/80 bg-black/30 p-3 text-[11px] leading-relaxed text-muted-foreground">
+              <Lock className="mb-1 size-3.5 text-[#7CC0FF]" />
+              Your chats stay end-to-end encrypted. You&apos;ll set your
+              encryption PIN right after approval.
             </div>
           </div>
 
@@ -303,12 +238,12 @@ export function OnboardingScreen({
             {busy ? (
               <>
                 <Loader2 className="size-4 animate-spin" />
-                {status ?? "Setting up…"}
+                {status ?? "Saving…"}
               </>
             ) : (
               <>
                 <Sparkles className="size-4" />
-                Enter Scaat
+                Request access
               </>
             )}
           </Button>
@@ -327,7 +262,7 @@ export function OnboardingScreen({
                 haptics.medium();
                 onSignOut();
               }}
-              className="transition-colors hover:text-foreground"
+              className="shrink-0 transition-colors hover:text-foreground"
             >
               Sign out
             </button>

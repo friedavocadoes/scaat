@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useVisualViewport } from "@/hooks/useVisualViewport";
+import { useTabNotifications } from "@/hooks/useTabNotifications";
 
 function EmptyState({ onNewChat }: { onNewChat: () => void }) {
   return (
@@ -51,13 +52,19 @@ function ChatShellInner({
   onProfileUpdated: (profile: Profile) => void;
   secretiveMode: boolean;
 }) {
-  const { activeId, openConversation } = useChat();
+  const { activeId, openConversation, conversations } = useChat();
   const [detailsFor, setDetailsFor] = React.useState<string | null>(null);
   const [newChatOpen, setNewChatOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
   const isMobile = useMediaQuery("(max-width: 767px)");
   const { height, offsetTop, isKeyboardOpen } = useVisualViewport();
   const detailsOpen = Boolean(activeId) && detailsFor === activeId;
+
+  const totalUnread = conversations.reduce(
+    (sum, conversation) => sum + (conversation.unreadCount ?? 0),
+    0,
+  );
+  useTabNotifications(totalUnread);
 
   // Keep the page itself from panning when the iOS keyboard opens; the shell
   // follows the visual viewport instead.

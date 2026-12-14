@@ -79,15 +79,78 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!account) {
-    recordFailure(username);
+  let loginAccount = account;
+
+  if (!loginAccount) {
+    // Open sign-up: reserve the username on first use.
+    const { data: existingProfile } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("username", username)
+      .maybeSingle();
+    if (existingProfile) {
+      return NextResponse.json(
+        {
+          error:
+            "That username belongs to an existing account. Use Google sign-in instead.",
+        },
+        { status: 401 },
+      );
+    }
+
+    const authEmail = `${username}@scaat-login.invalid`;
+    const { data: created, error: createError } =
+      await admin.auth.admin.createUser({
+        email: authEmail,
+        email_confirm: true,
+        password: crypto.randomUUID(),
+        user_metadata: { scaat_username_login: true, username },
+      });
+
+    if (createError || !created.user) {
+      // A concurrent request may have won the race.
+      const { data: raced } = await admin
+        .from("login_accounts")
+        .select("username, auth_email, passcode_hash")
+        .eq("username", username)
+        .maybeSingle();
+      if (!raced) {
+        console.error("[login] signup failed:", createError?.message);
+        return NextResponse.json(
+          { error: "Could not create that account. Try again." },
+          { status: 500 },
+        );
+      }
+      loginAccount = raced;
+    } else {
+      const { data: inserted, error: insertError } = await admin
+        .from("login_accounts")
+        .insert({
+          username,
+          user_id: created.user.id,
+          auth_email: authEmail,
+        })
+        .select("username, auth_email, passcode_hash")
+        .single();
+      if (insertError) {
+        await admin.auth.admin.deleteUser(created.user.id);
+        return NextResponse.json(
+          { error: "Could not reserve that username." },
+          { status: 500 },
+        );
+      }
+      loginAccount = inserted;
+    }
+  }
+
+  if (!loginAccount) {
     return NextResponse.json(
-      { error: "No account with that username. Ask @creator to add you." },
-      { status: 401 },
+      { error: "Could not create that account." },
+      { status: 500 },
     );
   }
 
-  const firstTime = !account.passcode_hash;
+  const firstTime = !loginAccount.passcode_hash;
 
   if (!firstTime) {
     if (!/^\d{6}$/.test(code)) {
@@ -121,7 +184,7 @@ export async function POST(request: Request) {
 
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({
     type: "magiclink",
-    email: account.auth_email as string,
+    email: loginAccount.auth_email as string,
   });
 
   if (linkError || !link?.properties?.hashed_token) {

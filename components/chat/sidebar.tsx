@@ -32,6 +32,7 @@ import {
 } from "@/lib/chat-utils";
 import { cn, formatRelativeTime, truncate } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
+import { usePendingApprovals } from "@/hooks/usePendingApprovals";
 
 export function Sidebar({
   onNewChat,
@@ -52,6 +53,7 @@ export function Sidebar({
     isGodAdmin,
   } = useChat();
   const [search, setSearch] = React.useState("");
+  const pendingApprovals = usePendingApprovals(isGodAdmin);
 
   const filtered = React.useMemo(() => {
     const value = search.trim().toLowerCase();
@@ -96,6 +98,11 @@ export function Sidebar({
             >
               <Crown className="size-3" />
               God
+              {pendingApprovals > 0 ? (
+                <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                  {pendingApprovals > 9 ? "9+" : pendingApprovals}
+                </span>
+              ) : null}
             </Link>
           ) : null}
           <DropdownMenu>
@@ -290,7 +297,7 @@ export function Sidebar({
         <InstallApp variant="ghost" />
         <span className="flex items-center justify-center gap-1.5">
           <Lock className="size-3" />
-          End-to-end encrypted · invite only
+          End-to-end encrypted · private by default
         </span>
       </div>
     </div>

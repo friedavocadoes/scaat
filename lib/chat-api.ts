@@ -19,11 +19,12 @@ import type {
   MessageRow,
   MessageType,
   Profile,
+  PublicProfile,
   ReactionMap,
 } from "@/lib/types";
 
 export const PROFILE_COLUMNS =
-  "id, username, display_name, avatar_url, public_key, is_hidden, notifications_enabled, updated_at";
+  "id, username, display_name, avatar_url, public_key, is_hidden, notifications_enabled, approval_status, approved_at, updated_at";
 
 export function assertOk<T>(result: { data: T; error: { message: string } | null }): T {
   if (result.error) throw new Error(result.error.message);
@@ -50,26 +51,13 @@ export async function searchProfiles(
   supabase: SupabaseClient,
   query: string,
   excludeId: string,
-): Promise<Profile[]> {
-  const clean = query.replace(/[%,()\\]/g, "").trim();
-  const bare = clean.replace(/^@/, "");
-  let request = supabase
-    .from("profiles")
-    .select(PROFILE_COLUMNS)
-    .neq("id", excludeId)
-    .order("display_name")
-    .limit(30);
-  if (!bare) {
-    request = request.eq("is_hidden", false);
-  } else {
-    // Hidden accounts only appear for an exact @username match.
-    request = request.or(
-      `and(is_hidden.eq.false,or(username.ilike.%${bare}%,display_name.ilike.%${bare}%)),username.eq.${bare.toLowerCase()}`,
-    );
-  }
-  const { data, error } = await request;
+): Promise<PublicProfile[]> {
+  const { data, error } = await supabase.rpc("search_public_profiles", {
+    p_query: query,
+    p_exclude: excludeId,
+  });
   if (error) throw new Error(error.message);
-  return (data ?? []) as Profile[];
+  return (data ?? []) as PublicProfile[];
 }
 
 export async function insertProfile(
@@ -80,12 +68,28 @@ export async function insertProfile(
     username: string;
     display_name: string;
     avatar_url: string | null;
+    public_key?: JsonWebKey;
+    encrypted_private_key?: string;
+    key_salt?: string;
+  },
+) {
+  const { error } = await supabase.from("profiles").insert(values);
+  if (error) throw new Error(error.message);
+}
+
+export async function updateProfileKeys(
+  supabase: SupabaseClient,
+  userId: string,
+  values: {
     public_key: JsonWebKey;
     encrypted_private_key: string;
     key_salt: string;
   },
 ) {
-  const { error } = await supabase.from("profiles").insert(values);
+  const { error } = await supabase
+    .from("profiles")
+    .update({ ...values, updated_at: new Date().toISOString() })
+    .eq("id", userId);
   if (error) throw new Error(error.message);
 }
 
@@ -113,14 +117,6 @@ export async function fetchKeyMaterial(
   if (error) throw new Error(error.message);
   const row = Array.isArray(data) ? data[0] : data;
   return (row as KeyMaterial | undefined) ?? null;
-}
-
-export async function isMyEmailAllowed(
-  supabase: SupabaseClient,
-): Promise<boolean> {
-  const { data, error } = await supabase.rpc("is_my_email_allowed");
-  if (error) return true; // fail open for the UI check; the DB trigger is authoritative
-  return data === true;
 }
 
 /** Username reserved for this auth user by the God Mode login-account flow. */
@@ -177,7 +173,7 @@ export async function fetchConversations(
   const ids = myMemberships.map((row) => row.conversation_id);
   if (ids.length === 0) return [];
 
-  const [conversationsResult, membersResult, lastMessagesResult] =
+  const [conversationsResult, membersResult, lastMessagesResult, unreadResult] =
     await Promise.all([
       supabase.from("conversations").select("*").in("id", ids),
       supabase
@@ -187,22 +183,32 @@ export async function fetchConversations(
         )
         .in("conversation_id", ids),
       supabase.rpc("get_last_messages_for_my_conversations"),
+      supabase.rpc("get_my_unread_counts"),
     ]);
 
   const conversations = assertOk(conversationsResult) as ConversationRow[];
   const members = assertOk(membersResult) as ConversationMemberRow[];
   const messageRows = assertOk(lastMessagesResult) as MessageRow[];
+  const unreadByConversation = new Map<string, number>();
+  if (!unreadResult.error) {
+    for (const row of (unreadResult.data ?? []) as Array<{
+      conversation_id: string;
+      unread_count: number;
+    }>) {
+      unreadByConversation.set(row.conversation_id, row.unread_count);
+    }
+  }
 
   const userIds = Array.from(new Set(members.map((m) => m.user_id)));
-  const profilesById = new Map<string, Profile>();
+  const profilesById = new Map<string, PublicProfile>();
   if (userIds.length > 0) {
-    const { data: profiles, error } = await supabase
-      .from("profiles")
-      .select(PROFILE_COLUMNS)
-      .in("id", userIds);
+    const { data: profiles, error } = await supabase.rpc(
+      "get_public_profiles",
+      { p_ids: userIds },
+    );
     if (error) throw new Error(error.message);
-    for (const profile of profiles ?? []) {
-      profilesById.set((profile as Profile).id, profile as Profile);
+    for (const profile of (profiles ?? []) as PublicProfile[]) {
+      profilesById.set(profile.id, profile);
     }
   }
 
@@ -244,18 +250,14 @@ export async function fetchConversations(
       const lastMessage = lastRow
         ? await decryptMessageRow(lastRow, roomKey)
         : null;
-      const unread = Boolean(
-        lastMessage &&
-          lastMessage.sender_id !== userId &&
-          (!membership?.last_read_at ||
-            new Date(lastMessage.created_at) > new Date(membership.last_read_at)),
-      );
+      const unreadCount = unreadByConversation.get(conversation.id) ?? 0;
       return {
         ...conversation,
         members: membersByConversation.get(conversation.id) ?? [],
         lastMessage,
         roomKey,
-        unread,
+        unread: unreadCount > 0,
+        unreadCount,
       } satisfies ConversationSummary;
     }),
   );
@@ -331,7 +333,7 @@ export async function findExistingDm(
 export async function createDirectConversation(
   supabase: SupabaseClient,
   me: Profile,
-  other: Profile,
+  other: PublicProfile,
 ): Promise<string> {
   if (!other.public_key) {
     throw new Error(`${other.display_name} has not finished setting up encryption yet.`);
@@ -376,7 +378,7 @@ export async function createDirectConversation(
 export async function createGroupConversation(
   supabase: SupabaseClient,
   me: Profile,
-  others: Profile[],
+  others: PublicProfile[],
   groupName: string,
   groupAvatar: string | null,
 ): Promise<string> {
@@ -430,7 +432,7 @@ export async function addMembersToConversation(
   supabase: SupabaseClient,
   conversationId: string,
   roomKey: CryptoKey,
-  newProfiles: Profile[],
+  newProfiles: PublicProfile[],
   actorId: string,
 ) {
   const rows = await Promise.all(

@@ -150,7 +150,29 @@ export function Composer({
   }, []);
 
   const syncHasText = React.useCallback(() => {
-    setHasText(Boolean(readEditorText(editorRef.current).trim()));
+    const editor = editorRef.current;
+    if (!editor) return;
+    const text = (editor.textContent ?? "").replace(/\u200B/g, "");
+    setHasText(text.length > 0 || editor.querySelector("img") !== null);
+  }, []);
+
+  const normalizeEmptyEditor = React.useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    if (editor.querySelector("img")) return;
+    const text = (editor.textContent ?? "").replace(/\u200B/g, "");
+    if (text.length > 0) return;
+    if (editor.innerHTML === "\u200B") return;
+    editor.innerHTML = "\u200B";
+    const selection = window.getSelection();
+    const anchor = editor.firstChild;
+    if (selection && anchor) {
+      const range = document.createRange();
+      range.setStart(anchor, 1);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
   }, []);
 
   const insertPlainText = React.useCallback(
@@ -353,6 +375,7 @@ export function Composer({
         })();
       });
     }
+    normalizeEmptyEditor();
     syncHasText();
     resizeEditor();
     if (readEditorText(editor).trim()) notifyTyping();
@@ -536,31 +559,39 @@ export function Composer({
           <Smile className="size-5" />
         </button>
 
-        <div
-          ref={editorRef}
-          contentEditable={!locked}
-          suppressContentEditableWarning
-          role="textbox"
-          aria-multiline="true"
-          aria-label="Message"
-          data-placeholder={
-            locked ? "Encryption key unavailable on this device" : "Message…"
-          }
-          data-empty={!hasText}
-          data-scaat-composer
-          inputMode="text"
-          autoCapitalize="sentences"
-          spellCheck={false}
-          enterKeyHint="send"
-          onInput={handleInput}
-          onBeforeInput={handleBeforeInput}
-          onPaste={handlePaste}
-          onKeyDown={handleKeyDown}
-          className={cn(
-            "composer-editor max-h-[120px] min-h-8 flex-1 touch-manipulation overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-1 py-1.5 text-base leading-relaxed text-foreground outline-none scrollbar-none sm:min-h-9 sm:py-2 sm:text-[15px]",
-            locked && "cursor-not-allowed opacity-60",
-          )}
-        />
+        <div className="relative min-w-0 flex-1">
+          <div
+            ref={editorRef}
+            contentEditable={!locked}
+            suppressContentEditableWarning
+            role="textbox"
+            aria-multiline="true"
+            aria-label="Message"
+            data-scaat-composer
+            inputMode="text"
+            autoCapitalize="sentences"
+            spellCheck={false}
+            enterKeyHint="send"
+            onInput={handleInput}
+            onBeforeInput={handleBeforeInput}
+            onPaste={handlePaste}
+            onKeyDown={handleKeyDown}
+            className={cn(
+              "composer-editor max-h-[120px] min-h-8 w-full touch-manipulation overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-1 py-1.5 text-base leading-relaxed text-foreground outline-none scrollbar-none sm:min-h-9 sm:py-2 sm:text-[15px]",
+              locked && "cursor-not-allowed opacity-60",
+            )}
+          />
+          {!hasText ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 flex select-none items-center truncate px-1 text-base text-zinc-500 sm:text-[15px]"
+            >
+              {locked
+                ? "Encryption key unavailable on this device"
+                : "Message…"}
+            </span>
+          ) : null}
+        </div>
 
         <div
           ref={attachSendGuards}

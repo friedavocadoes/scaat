@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { uploadCompressedImage } from "@/lib/chat-api";
-import type { Profile } from "@/lib/types";
+import type { PublicProfile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
 
@@ -36,7 +36,7 @@ export function NewChatDialog({
   } = useChat();
 
   const [mode, setMode] = React.useState<"direct" | "group">("direct");
-  const [selected, setSelected] = React.useState<Profile[]>([]);
+  const [selected, setSelected] = React.useState<PublicProfile[]>([]);
   const [groupName, setGroupName] = React.useState("");
   const [avatarFile, setAvatarFile] = React.useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = React.useState<string | null>(null);
@@ -60,7 +60,7 @@ export function NewChatDialog({
     [selected],
   );
 
-  const toggle = (profile: Profile) => {
+  const toggle = (profile: PublicProfile) => {
     setError(null);
     if (mode === "direct") {
       setSelected((current) =>
