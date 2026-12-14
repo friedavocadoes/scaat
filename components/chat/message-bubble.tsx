@@ -91,7 +91,7 @@ export function MessageBubble({
   isLastInGroup: boolean;
   repliedMessage: ChatMessage | null;
   onJumpTo: (messageId: string) => void;
-  onOpenMedia: (url: string) => void;
+  onOpenMedia: (message: ChatMessage) => void;
   highlighted: boolean;
   registerRef: (element: HTMLDivElement | null) => void;
 }) {
@@ -382,7 +382,7 @@ export function MessageBubble({
         )}
         onClick={() => {
         haptics.light();
-        onOpenMedia(message.payload!.mediaUrl!);
+        onOpenMedia(message);
       }}
         title="Sticker"
       >
@@ -879,7 +879,7 @@ function MediaContent({
   onOpenMedia,
 }: {
   message: ChatMessage;
-  onOpenMedia: (url: string) => void;
+  onOpenMedia: (message: ChatMessage) => void;
 }) {
   const [loaded, setLoaded] = React.useState(false);
   const aspect = Math.min(Math.max(message.payload?.mediaAspectRatio ?? 1, 0.62), 1.9);
@@ -895,7 +895,7 @@ function MediaContent({
   return (
     <button
       type="button"
-      onClick={() => onOpenMedia(message.payload?.mediaUrl as string)}
+      onClick={() => onOpenMedia(message)}
       className="relative block overflow-hidden rounded-[14px] bg-white/[0.04] text-left"
       style={{ width: "min(260px, 58vw)", aspectRatio: String(aspect) }}
       aria-label={message.type === "gif" ? "Open GIF" : "Open image"}

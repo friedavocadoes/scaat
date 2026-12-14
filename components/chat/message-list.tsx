@@ -5,14 +5,9 @@ import { Lock, ArrowDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { useChat } from "@/components/chat/chat-provider";
+import { MediaLightbox } from "@/components/MediaLightbox";
 import { MessageBubble } from "@/components/chat/message-bubble";
 import { UserAvatar } from "@/components/user-avatar";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   dayKey,
@@ -21,6 +16,7 @@ import {
 } from "@/lib/chat-utils";
 import { cn, formatDayLabel } from "@/lib/utils";
 import { haptics } from "@/lib/haptics";
+import type { ChatMessage } from "@/lib/types";
 
 export function MessageList({
   keyboardOpen = false,
@@ -60,7 +56,7 @@ export function MessageList({
 
   const [showJump, setShowJump] = React.useState(false);
   const [highlightedId, setHighlightedId] = React.useState<string | null>(null);
-  const [lightbox, setLightbox] = React.useState<string | null>(null);
+  const [lightbox, setLightbox] = React.useState<ChatMessage | null>(null);
   const autoRetriedRef = React.useRef(false);
 
   React.useEffect(() => {
@@ -423,35 +419,22 @@ export function MessageList({
         </button>
       ) : null}
 
-      <Dialog
+      <MediaLightbox
         open={Boolean(lightbox)}
-        onOpenChange={(open) => !open && setLightbox(null)}
-      >
-        <DialogContent className="max-w-3xl border-white/10 bg-[#08080A] p-2">
-          <DialogTitle className="sr-only">Media preview</DialogTitle>
-          <DialogDescription className="sr-only">
-            Full-size preview of the shared media.
-          </DialogDescription>
-          {lightbox ? (
-            <div className="flex flex-col items-center gap-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={lightbox}
-                alt="Shared media"
-                className="max-h-[78vh] w-auto max-w-full rounded-xl object-contain"
-              />
-              <a
-                href={lightbox}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="pb-1 text-[11px] text-muted-foreground hover:text-foreground"
-              >
-                Open original
-              </a>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+        src={lightbox?.payload?.mediaUrl ?? null}
+        senderName={
+          lightbox
+            ? memberName(
+                activeConversation?.members.find(
+                  (member) => member.user_id === lightbox.sender_id,
+                ) ?? null,
+              )
+            : undefined
+        }
+        createdAt={lightbox?.created_at}
+        caption={lightbox?.payload?.text}
+        onClose={() => setLightbox(null)}
+      />
     </div>
   );
 }

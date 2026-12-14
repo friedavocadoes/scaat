@@ -21,6 +21,7 @@ import {
 } from "@/lib/chat-api";
 import { unwrapRoomKey } from "@/lib/crypto";
 import { haptics } from "@/lib/haptics";
+import { isSecretiveMode } from "@/lib/secretive";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type {
   ChatMessage,
@@ -64,6 +65,7 @@ type ChatContextValue = {
   dismissNotification: () => void;
   notifyTyping: () => void;
   refreshConversations: () => Promise<void>;
+  refreshWorkspace: () => Promise<void>;
   createDm: (profile: PublicProfile) => Promise<string>;
   createGroup: (
     profiles: PublicProfile[],
@@ -214,6 +216,100 @@ export function ChatProvider({
     // callback, not synchronously in the effect body.
     void refreshConversations();
   }, [refreshConversations]);
+
+  const syncActiveMessages = React.useCallback(async () => {
+    const conversationId = activeIdRef.current;
+    if (!conversationId) return;
+    const roomKey =
+      conversationsRef.current.find((c) => c.id === conversationId)?.roomKey ??
+      null;
+    if (!roomKey) return;
+    const { data, error } = await supabase
+      .from("messages")
+      .select("*")
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: false })
+      .limit(120);
+    if (error || !data) return;
+    const rows = (data as MessageRow[]).slice().reverse();
+    const decrypted = await Promise.all(
+      rows.map((row) => decryptMessageRow(row, roomKey)),
+    );
+    setMessages((prev) => {
+      const map = new Map(prev.map((message) => [message.id, message]));
+      for (const message of decrypted) {
+        const existing = map.get(message.id);
+        map.set(
+          message.id,
+          existing
+            ? {
+                ...message,
+                payload: message.is_expired
+                  ? null
+                  : (message.payload ?? existing.payload),
+              }
+            : message,
+        );
+      }
+      return sortMessages(Array.from(map.values()));
+    });
+  }, [supabase]);
+
+  const resubscribeDroppedChannels = React.useCallback(() => {
+    for (const channel of supabase.getChannels()) {
+      const state = channel.state;
+      if (state === "closed" || state === "errored") {
+        try {
+          channel.subscribe();
+        } catch {
+          /* the owning effect will recreate it if this fails */
+        }
+      }
+    }
+  }, [supabase]);
+
+  const refreshWorkspace = React.useCallback(async () => {
+    await Promise.allSettled([
+      refreshConversations(),
+      syncActiveMessages(),
+    ]);
+    resubscribeDroppedChannels();
+    window.dispatchEvent(new Event("scaat:refresh-approvals"));
+  }, [refreshConversations, syncActiveMessages, resubscribeDroppedChannels]);
+
+  const hiddenAtRef = React.useRef<number | null>(null);
+
+  // Mobile PWAs suspend sockets in the background; resync on return/reconnect.
+  React.useEffect(() => {
+    const shouldSkip = () =>
+      isSecretiveMode() ||
+      window.location.pathname.startsWith("/markets");
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAtRef.current = Date.now();
+        return;
+      }
+      const hiddenAt = hiddenAtRef.current;
+      hiddenAtRef.current = null;
+      if (shouldSkip()) return;
+      if (hiddenAt && Date.now() - hiddenAt > 5000) {
+        void refreshWorkspace();
+      }
+    };
+
+    const onOnline = () => {
+      if (shouldSkip()) return;
+      void refreshWorkspace();
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [refreshWorkspace]);
 
   const applyMessageUpdate = React.useCallback((row: MessageRow) => {
     setMessages((prev) =>
@@ -1210,6 +1306,7 @@ export function ChatProvider({
       dismissNotification,
       notifyTyping,
       refreshConversations,
+      refreshWorkspace,
       createDm,
       createGroup,
       updateNickname,
@@ -1251,6 +1348,7 @@ export function ChatProvider({
       dismissNotification,
       notifyTyping,
       refreshConversations,
+      refreshWorkspace,
       createDm,
       createGroup,
       updateNickname,

@@ -25,6 +25,10 @@ export function usePendingApprovals(enabled: boolean) {
     };
 
     void load();
+    const onRefresh = () => {
+      void load();
+    };
+    window.addEventListener("scaat:refresh-approvals", onRefresh);
     const channel = supabase
       .channel(`pending-approvals:${crypto.randomUUID()}`)
       .on(
@@ -38,6 +42,7 @@ export function usePendingApprovals(enabled: boolean) {
 
     return () => {
       cancelled = true;
+      window.removeEventListener("scaat:refresh-approvals", onRefresh);
       void supabase.removeChannel(channel);
     };
   }, [enabled]);

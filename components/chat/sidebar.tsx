@@ -6,6 +6,7 @@ import {
   Crown,
   BellOff,
   LogOut,
+  RefreshCw,
   Search,
   SquarePen,
   UserRound,
@@ -14,6 +15,7 @@ import {
 
 import { ScaatLogo } from "@/components/ScaatLogo";
 import { InstallApp } from "@/components/pwa/install-app";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { StatusBarBackdrop } from "@/components/status-bar-backdrop";
 import { ConversationAvatar } from "@/components/chat/conversation-avatar";
 import { useChat } from "@/components/chat/chat-provider";
@@ -53,9 +55,23 @@ export function Sidebar({
     openConversation,
     onlineUserIds,
     isGodAdmin,
+    refreshWorkspace,
   } = useChat();
   const [search, setSearch] = React.useState("");
+  const [refreshing, setRefreshing] = React.useState(false);
   const pendingApprovals = usePendingApprovals(isGodAdmin);
+
+  const handleRefresh = async () => {
+    if (refreshing) return;
+    haptics.light();
+    setRefreshing(true);
+    try {
+      await refreshWorkspace();
+      haptics.success();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const filtered = React.useMemo(() => {
     const value = search.trim().toLowerCase();
@@ -92,6 +108,16 @@ export function Sidebar({
           <span className="text-lg font-semibold tracking-tight">Messages</span>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            aria-label="Refresh chats"
+            className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+          >
+            <RefreshCw
+              className={cn("size-3.5", refreshing && "animate-spin")}
+            />
+          </button>
           {isGodAdmin ? (
             <Link
               href="/admin"
@@ -173,7 +199,7 @@ export function Sidebar({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2 scrollbar-thin">
+      <PullToRefresh onRefresh={refreshWorkspace} className="px-2 pb-2">
         {loadingConversations ? (
           <div className="space-y-1 px-1">
             {Array.from({ length: 6 }).map((_, index) => (
@@ -299,7 +325,7 @@ export function Sidebar({
             })}
           </div>
         )}
-      </div>
+      </PullToRefresh>
 
       <div className="flex flex-col items-center gap-1 border-t border-border/70 px-4 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2.5 text-[10px] text-white/20">
         <InstallApp variant="ghost" />

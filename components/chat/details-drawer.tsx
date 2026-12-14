@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 
 import { useChat } from "@/components/chat/chat-provider";
+import { MediaLightbox } from "@/components/MediaLightbox";
 import { UserSearch } from "@/components/chat/user-search";
 import { UserAvatar } from "@/components/user-avatar";
 import { StatusBarBackdrop } from "@/components/status-bar-backdrop";
@@ -743,49 +744,41 @@ export function DetailsDrawer({
         </DialogContent>
       </Dialog>
 
-      <Dialog
+      <MediaLightbox
         open={Boolean(selectedMedia)}
-        onOpenChange={(open) => {
-          if (!open) setSelectedMedia(null);
-        }}
-      >
-        <DialogContent className="max-w-lg">
-          <DialogTitle className="sr-only">Shared media</DialogTitle>
-          <DialogDescription className="sr-only">
-            Preview and jump to the original message.
-          </DialogDescription>
-          {selectedMedia ? (
-            <div className="space-y-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={selectedMedia.url}
-                alt="Shared media"
-                className="max-h-[65dvh] w-full rounded-xl object-contain"
-              />
-              <Button
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  const messageId = selectedMedia.message.id;
-                  haptics.light();
-                  revealMessage(selectedMedia.message);
-                  setSelectedMedia(null);
-                  handleClose();
-                  setTimeout(() => {
-                    window.dispatchEvent(
-                      new CustomEvent("scaat:jump-to-message", {
-                        detail: { messageId },
-                      }),
-                    );
-                  }, 80);
-                }}
-              >
-                Jump to message
-              </Button>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+        src={selectedMedia?.url ?? null}
+        senderName={
+          selectedMedia
+            ? memberName(
+                activeConversation.members.find(
+                  (member) =>
+                    member.user_id === selectedMedia.message.sender_id,
+                ) ?? null,
+              )
+            : undefined
+        }
+        createdAt={selectedMedia?.message.created_at}
+        caption={selectedMedia?.message.payload?.text}
+        onClose={() => setSelectedMedia(null)}
+        onJump={
+          selectedMedia
+            ? () => {
+                const messageId = selectedMedia.message.id;
+                haptics.light();
+                revealMessage(selectedMedia.message);
+                setSelectedMedia(null);
+                handleClose();
+                setTimeout(() => {
+                  window.dispatchEvent(
+                    new CustomEvent("scaat:jump-to-message", {
+                      detail: { messageId },
+                    }),
+                  );
+                }, 80);
+              }
+            : undefined
+        }
+      />
     </>
   );
 }
