@@ -1,216 +1,171 @@
-# Scaat
+<div align="center">
 
-A private, approval-gated, Instagram-DM-style chat app. Messages are encrypted in
-the browser with AES-GCM before they ever reach Supabase, and new accounts wait
-for @creator's approval before unlocking.
+<img src="public/logo.png" alt="Scaat logo" width="72" />
 
-Built to run entirely on free tiers: **Vercel Hobby** + **Supabase Free Tier**.
+<h1>Scaat</h1>
+
+<p><strong>Private, End-to-End Encrypted Instagram-DM-Style Chat PWA — 100% Free to Self-Host on Vercel + Supabase.</strong></p>
+
+<p>
+  <img src="https://img.shields.io/badge/Next.js-16.5.0-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js" />
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Supabase-Postgres%20%2B%20Realtime-3FCF8E?style=flat-square&logo=supabase&logoColor=white" alt="Supabase" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4.3.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
+  <img src="https://img.shields.io/badge/Web_Crypto-E2EE-7C3AED?style=flat-square" alt="Web Crypto E2EE" />
+  <img src="https://img.shields.io/badge/PWA-Ready-5A0FC8?style=flat-square" alt="PWA Ready" />
+  <img src="https://img.shields.io/badge/License-MIT-22C55E?style=flat-square" alt="MIT License" />
+</p>
+
+<p>
+  <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffriedavocadoes%2Fscaat&env=NEXT_PUBLIC_SUPABASE_URL,NEXT_PUBLIC_SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,KLIPY_API_KEY,NEXT_PUBLIC_VAPID_PUBLIC_KEY,VAPID_PRIVATE_KEY,VAPID_SUBJECT">
+    <img src="https://vercel.com/button" alt="Deploy with Vercel" />
+  </a>
+</p>
+
+</div>
+
+## Preview
+
+<!-- Drop your screenshots here: docs/screenshots/chat.png, stealth-stocks.png, god-mode.png -->
+<p align="center">
+  <img src="docs/screenshots/chat.png" alt="Scaat encrypted chat" width="32%" />
+  <img src="docs/screenshots/stealth-stocks.png" alt="Stocks decoy PWA" width="32%" />
+  <img src="docs/screenshots/god-mode.png" alt="God Mode admin dashboard" width="32%" />
+</p>
 
 ## Features
 
-- Invite-only Google OAuth, enforced by a trigger on `auth.users`.
-- End-to-end encryption: RSA-OAEP identity keys, a 6-digit PIN (PBKDF2,
-  100k iterations) wrapping the private key, and per-chat AES-GCM-256 room keys.
-- Private key cached in the browser's IndexedDB; unlock once per device.
-- 1:1 DMs (deduplicated) and named group chats.
-- Live messages, presence dots, typing indicators, and read receipts
-  (Realtime `postgres_changes` + `presence` + `broadcast`).
-- Replies, double-tap ❤️ reactions, quick reaction pill, full emoji picker,
-  reaction badges with who-reacted lists.
-- Instagram-style **swipe-left reply** on touch and desktop, with a quoting
-  banner and jump-to-original.
-- **Unsend** (soft delete) while God Mode `@creator` can still decrypt, restore,
-  or nuke unsent messages.
-- **Stealth accounts**: hide yourself from directory search; exact @username
-  lookup still works.
-- **God Mode** at `/admin` (server- and client-gated): unsent vault, approval
-  requests, user directory, and VIP auto-approve management.
-- **Dual-mode PWA**: installable as normal Scaat or as the Stocks decoy; Web
-  Push with per-mode routing; Secretive Mode wipes on background and keeps
-  push subscriptions for disguised alerts.
-- GIFs and stickers from **KLIPY** (never re-hosted, never Tenor).
-- Image, avatar, group icon, and wallpaper compression to WebP in the browser
-  (`browser-image-compression`, 0.2 MB / 1600 px) before upload.
-- Per-chat nicknames, 8 curated dark mesh wallpapers plus custom uploads,
-  group rename/photo/add-members/leave.
-- OLED dark theme, Shadcn-style primitives, Tailwind CSS, Framer Motion.
+- **True Client-Side E2EE (Web Crypto API):** AES-GCM 256-bit per-chat room keys plus PIN-wrapped user keypairs (`PBKDF2`, 100k iterations, RSA-OAEP-2048). Messages are encrypted on-device before reaching Postgres.
+- **Instagram-DM UX (Mobile + Desktop):** 1-on-1 DMs and Group Chats, swipe-to-reply (left → right, touch and desktop drag), double-tap heart and emoji reactions, per-chat nicknames, custom WebP chat wallpapers, shared media gallery, fast client-side encrypted message search, pull-to-refresh, and desktop browser-tab unread indicators.
+- **Rich Media & Apple Stickers:** Native OS camera capture with **Keep in Chat** vs. **View Once** disappearing photos (auto-deleted from Supabase Storage once every recipient has viewed them), `Ctrl+V` screenshot paste, KLIPY GIFs and stickers, `@emoji-mart/react`, and native iOS Apple Keyboard Stickers / Genmoji support through the `contentEditable` composer.
+- **Dual-Mode PWA & Stealth “Stocks” Mode (`/markets`):** Install either the normal **Scaat** PWA or the disguised **Stocks** PWA (a realistic iOS Stocks UI with live/simulated quotes). Secret trigger (`scaatman` in stock search), RAM-only E2EE keys, instant session wipe on backgrounding, and disguised stock-alert push notifications.
+- **On-Device Decrypted Web Push (iOS 16.4+ & Android):** Zero-cost VAPID push via `web-push`. Normal mode decrypts previews inside `public/sw.js` using IndexedDB room keys; foreground suppression prevents duplicate phone alerts while chatting.
+- **Approval Queue & God Mode Admin Panel (`/admin`):** Open Google OAuth and Username signups gated by an admin approval queue with live red badge counts, private-by-default stealth accounts, and an Unsent Vault.
+- **$0/Month Architecture:** Built for Vercel Hobby + Supabase Free Tier: client-side WebP compression, the `/api/health` keep-alive endpoint, and no paid push or media SaaS.
 
-## Stack
+## Tech Stack
 
-Next.js 16 App Router (TypeScript, Server Actions, Route Handlers) · Supabase
-(Auth, Postgres, Realtime, Storage) via `@supabase/ssr` · Tailwind CSS ·
-Shadcn-style UI · Lucide · Framer Motion · Emoji Mart · KLIPY · Vercel.
+| Layer | Technology |
+| --- | --- |
+| Framework | Next.js **16.5.0** (App Router, Turbopack, Cache Components, `proxy.ts`) |
+| Language | TypeScript **^5** (`strict: true`) |
+| UI runtime | React **19.3.1** + React DOM **19.3.1** |
+| Styling | Tailwind CSS **4.3.3**, Shadcn-style primitives, `class-variance-authority`, `clsx`, `tailwind-merge` |
+| Motion | Framer Motion **^15.0.1** |
+| Icons | Lucide React **^1.88.0** |
+| Backend | Supabase (Postgres, Auth, Realtime, Storage) via `@supabase/ssr` **^0.12.7** and `@supabase/supabase-js` **^2.120.0** |
+| E2EE | Web Crypto API: AES-GCM-256, RSA-OAEP-2048, PBKDF2-SHA256 |
+| Media | `browser-image-compression` **^2.0.2**, KLIPY API, `@emoji-mart/react` **^1.1.1** + `@emoji-mart/data` **^1.2.1** |
+| Push | `web-push` **^4.0.0** with VAPID |
+| Haptics | `vibration` **^0.1.1** |
+| Toasts | Sonner **^2.0.8** |
+| PWA | Native Next.js metadata + static manifests + vanilla `public/sw.js` |
 
-> The project pins Next.js 16 conventions: `proxy.ts` replaces
-> `middleware.ts`, and Cache Components is enabled. Read the bundled docs in
-> `node_modules/next/dist/docs/` before changing framework-level code.
+## Self-Hosting in 5 Minutes
 
-## 1. Create the Supabase project
-
-1. Create a project at [supabase.com](https://supabase.com) (free tier).
-2. Open **SQL Editor**, paste all of
-   [`supabase/migrations/001_init.sql`](supabase/migrations/001_init.sql), run it,
-   then run
-   [`supabase/migrations/002_admin_stealth_unsend.sql`](supabase/migrations/002_admin_stealth_unsend.sql),
-   [`supabase/migrations/003_username_login.sql`](supabase/migrations/003_username_login.sql),
-   and
-   [`supabase/migrations/004_pwa_push_stealth.sql`](supabase/migrations/004_pwa_push_stealth.sql),
-   [`supabase/migrations/005_push_foreground_state.sql`](supabase/migrations/005_push_foreground_state.sql),
-   and
-   [`supabase/migrations/006_approval_queue_and_private_default.sql`](supabase/migrations/006_approval_queue_and_private_default.sql).
-   They are idempotent and create every table, trigger, RLS policy, Realtime
-   publication entry, and Storage bucket.
-   Migration 002 seeds `desertncamel@gmail.com` in the allowlist so the creator
-   account can sign in immediately.
-3. `allowed_emails` is now a **VIP auto-approve list**, not a signup gate.
-   Anyone can sign up and wait for approval; emails in this table skip the
-   queue:
-
-   ```sql
-   insert into public.allowed_emails (email)
-   values ('you@gmail.com')
-   on conflict (email) do nothing;
-   ```
-
-   New accounts are private (`is_hidden = true`) and `pending` until @creator
-   approves them from **God Mode → Requests**.
-
-## 2. Google OAuth
-
-1. In [Google Cloud Console](https://console.cloud.google.com), create an
-   OAuth client (Web application).
-2. Authorized redirect URI (this must be the Supabase callback, not the app):
-
-   ```
-   https://<project-ref>.supabase.co/auth/v1/callback
-   ```
-
-3. In Supabase → **Authentication → Providers → Google**, enable it and paste
-   the Google client ID and secret.
-4. In Supabase → **Authentication → URL Configuration**:
-   - Site URL: `http://localhost:3000` (or your production URL)
-   - Additional redirect URLs:
-     `http://localhost:3000/auth/callback`,
-     `https://your-app.vercel.app/auth/callback`
-
-## 3. Environment variables
-
-Copy `.env.example` to `.env.local`:
+### Step 1: Fork & clone
 
 ```bash
-NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
-KLIPY_API_KEY=<key from docs.klipy.com>
-SUPABASE_SERVICE_ROLE_KEY=<optional, for /api/health>
-```
-
-`KLIPY_API_KEY` is server-only and used by `/api/media/search` for GIF and
-sticker trending/search. `SUPABASE_SERVICE_ROLE_KEY` is server-only and powers
-`/api/health`, username/code login, and full user deletion; without it the app
-still runs for Google sign-in but those server features return 503.
-
-### Username / code login
-
-God Mode can also pre-create or reserve a login account with just a username.
-The invited person opens `/login`, enters `@username` and any 6-digit code
-(blank is accepted on the first login), then sets their own 6-digit passcode.
-Subsequent logins require that passcode. This flow uses a synthetic Supabase
-auth email and a magic-link token generated server-side, so it needs the
-service role key. Keep Supabase's Email provider enabled (the app never shows
-an email form; it only generates tokens).
-
-### PWA, push and the Stocks decoy
-
-- `public/manifests/scaat.json` and `stocks.json` install two distinct PWAs.
-- Generate VAPID keys with `npx web-push generate-vapid-keys` and set
-  `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT`.
-- Optional `FINNHUB_API_KEY` powers live quotes on `/markets`; without it the
-  decoy uses realistic simulated ticks.
-- Enter Secretive Mode by typing `scaatman` in the Stocks search bar. Keys stay
-  in RAM, backgrounding wipes the session back to `/markets`, and push
-  subscriptions survive so Stocks alerts keep arriving.
-
-## 4. Run
-
-```bash
+git clone https://github.com/friedavocadoes/scaat.git
+cd scaat
 npm install
-npm run dev
 ```
 
-Open http://localhost:3000, continue with Google using an allowlisted email,
-pick a username, display name, optional photo, and a 6-digit PIN.
+> The repo ships `.npmrc` with `legacy-peer-deps=true` because `@emoji-mart/react` declares a React 18 peer range.
+
+Create `.env.local` from the example in Step 5.
+
+### Step 2: Supabase setup & migrations
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor** and run every file in `supabase/migrations/` **in numeric order**:
+   - `001_init.sql` — core tables, invite allowlist, RLS, Storage buckets, Realtime publication.
+   - `002_admin_stealth_unsend.sql` — soft unsend, God Mode, stealth accounts, creator seed.
+   - `003_username_login.sql` — username/passcode login accounts and full user purge.
+   - `004_pwa_push_stealth.sql` — notification preference and `push_subscriptions`.
+   - `005_push_foreground_state.sql` — foreground presence for push suppression.
+   - `006_approval_queue_and_private_default.sql` — open signups, approval queue, private-by-default accounts.
+   - `007_disappearing_media_and_mute.sql` — View Once metadata and per-chat mute.
+3. **Google OAuth:** In [Google Cloud Console](https://console.cloud.google.com) create a Web OAuth client with redirect URI `https://<project-ref>.supabase.co/auth/v1/callback`. In Supabase → **Authentication → Providers → Google**, enable it and paste the client ID/secret.
+4. In **Authentication → URL Configuration**, set your Site URL and allowlist `http://localhost:3000/auth/callback` plus `https://your-app.vercel.app/auth/callback`.
+5. Ensure **Realtime** is enabled for the project. The migrations add the required tables to the `supabase_realtime` publication, including `profiles` for the approval queue.
+
+`allowed_emails` is now a **VIP auto-approve list**, not a signup gate. New accounts are `pending` and `is_hidden = true` until @creator approves them in God Mode.
+
+### Step 3: Customize admin identity (important for forks)
+
+The creator identity is hard-coded in a few places. Change the email and username consistently, and pick a handle that is not already reserved. Exact references (line numbers may drift):
+
+| What | Where |
+| --- | --- |
+| Creator email + username checks | `supabase/migrations/002_admin_stealth_unsend.sql` (L74–75 reserved-handle trigger, L102–103 `is_god_admin()`, L252 allowlist seed) |
+| Creator auto-approval | `supabase/migrations/006_approval_queue_and_private_default.sql` (L69–70 in `profiles_auto_approve`) |
+| Reserved username + protected delete | `app/api/admin/users/route.ts` (L132, L250–251) |
+| Sidebar God Mode UI check | `components/chat/chat-provider.tsx` (L141) |
+| Creator badge / non-deletable allowlist row | `components/admin/admin-dashboard.tsx` (L1046, L1054) |
+| VAPID contact fallback | `app/api/push/send/route.ts` (L71) and `.env.example` (L15) |
+| Contact link | `components/auth/auth-screen.tsx` (L129, L134) and `components/ApprovalGate.tsx` (L131, L136) |
+
+If you change the creator username, keep the reserved-handle triggers in sync so nobody else can claim it.
+
+### Step 4: Generate free VAPID keys & API keys
 
 ```bash
-npm run build       # production build + type check
-npm run typecheck   # tsc --noEmit
-npm run lint        # eslint
+npx web-push generate-vapid-keys
 ```
 
-## 5. Deploy to Vercel
+- **KLIPY** (GIFs/stickers): create a free API key at [docs.klipy.com](https://docs.klipy.com).
+- **Finnhub** (optional, live Stocks quotes): free key at [finnhub.io](https://finnhub.io).
+- **Supabase service role:** Project Settings → API → `service_role` (server-side only).
 
-1. Import the repo into Vercel (Hobby plan) and add the environment variables
-   from step 3.
-2. Deploy, then add `https://<your-domain>/auth/callback` to the Supabase
-   redirect URLs and set the Supabase Site URL to your production domain.
-3. Optional: point a free cron monitor (cron-job.org, UptimeRobot, etc.) at
-   `GET https://<your-domain>/api/health` every 3 days to keep the free
-   Supabase project from pausing. It returns
-   `{ "status": "ok", "timestamp": "..." }`.
+### Step 5: Environment variables
 
-## Storage buckets
+| Variable | Required | Where to get it | Client/Server |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase → Project Settings → API | Client + Server |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | Supabase → Project Settings → API | Client + Server |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes for push, username login, admin user management, health | Supabase → Project Settings → API | **Server only** |
+| `KLIPY_API_KEY` | Yes for GIFs/stickers | KLIPY partner panel | **Server only** |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Yes for Web Push | `npx web-push generate-vapid-keys` | Client + Server |
+| `VAPID_PRIVATE_KEY` | Yes for Web Push | `npx web-push generate-vapid-keys` | **Server only** |
+| `VAPID_SUBJECT` | Recommended | `mailto:you@example.com` or your site URL | **Server only** |
+| `FINNHUB_API_KEY` | Optional | finnhub.io | **Server only** |
 
-| Bucket | Purpose | Access |
+### Step 6: Customizing app icons
+
+Drop replacement PNGs into `public/icons/` using the same filenames:
+
+| File | Dimensions | Notes |
 | --- | --- | --- |
-| `avatars` | profile and group photos | public read, authenticated write to own folder |
-| `chat-wallpapers` | custom chat wallpapers | public read, authenticated write to own folder |
-| `chat-media` | images sent in chats | public read, authenticated write to own folder |
+| `scaat-192.png` | 192×192 | Scaat PWA manifest |
+| `scaat-512.png` | 512×512 | Scaat PWA manifest, maskable |
+| `scaat-apple-touch.png` | 180×180 | iOS Home Screen; keep opaque (no transparency) |
+| `stocks-192.png` | 192×192 | Stocks PWA manifest |
+| `stocks-512.png` | 512×512 | Stocks PWA manifest, maskable |
+| `stocks-apple-touch.png` | 180×180 | iOS Home Screen; keep opaque (no transparency) |
 
-GIFs and stickers are **not** stored: their KLIPY CDN URLs travel inside the
-encrypted message payload. Paths include unguessable UUIDs, and every write is
-RLS-checked to the uploader's `auth.uid()` folder.
+Apple Touch icons are composited on a black background by iOS, so transparent corners can look wrong. Use opaque artwork.
 
-## Security model
+### Step 7: Deploy to Vercel & prevent Supabase pausing
 
-1. **Approval queue** — signups are open, but new profiles start `pending` and
-   private. RLS on conversations, members and messages requires
-   `is_approved_user()`; pending users can only see/update their own profile.
-   `allowed_emails`, the creator email, and `@creator` auto-approve.
-2. **RLS everywhere** — every public table has RLS. A `SECURITY DEFINER`
-   `is_conversation_member(uuid)` helper prevents recursive
-   `conversation_members` policies. Column grants keep `email`,
-   `encrypted_private_key`, and `key_salt` out of other users' reach;
-   `get_my_key_material()` only ever returns your own row. Message rows only
-   allow updates to `reactions`; membership rows only allow `nickname` and
-   `last_read_at`.
-3. **E2EE** — plaintext never leaves the browser. The server stores ciphertext,
-   IVs, wrapped room keys, and public keys only.
-4. **Admin & unsend** — unsending is a soft update that keeps ciphertext for God
-   Mode; a trigger only lets the sender unsend and only `@creator` restore or
-   edit unsend metadata. `is_god_admin()` is a `SECURITY DEFINER` check against
-   the creator email/username, and admin RLS policies cover every core table.
-   Hidden accounts remain fully visible to God Mode.
-5. **Username login** — auth users are created server-side with a synthetic
-   email and a `login_accounts` row; clients never see that table or passcode
-   hashes. First login accepts any code, then the user sets a 6-digit passcode
-   (bcrypt). Deleting a user purges their profile, chats, messages, reactions,
-   allowlist entry, login account, storage folder, and auth user.
+1. Import the fork into Vercel (Hobby plan) and add every environment variable above.
+2. Deploy, then update the Supabase Site URL and redirect allowlist with your production domain.
+3. Free-tier Supabase projects pause after inactivity. Point a free cron monitor ([cron-job.org](https://cron-job.org), [UptimeRobot](https://uptimerobot.com), etc.) at `GET https://your-app.vercel.app/api/health` every 3 days. It runs a lightweight allowlist count and returns `{ "status": "ok", "timestamp": "..." }`.
 
-Honest limitations of this design: Supabase sees metadata (who talks to whom,
-timestamps, message sizes), uploaded media files are access-controlled by
-unguessable URLs rather than encrypted content, a 6-digit PIN can be
-brute-forced offline by someone who steals the wrapped key, members keep the
-same room key (no rotation on removal), and a newly added member can read the
-group's earlier history. Unsent messages are retained in Postgres for recovery
-until nuked. These are trade-offs of the requested design, not accidents.
+## Security Architecture
 
-## Layout
+Scaat uses three layers:
 
-```
-app/                    routes, auth callback, health + media APIs, server action
-app/admin/              server-gated God Mode dashboard
-app/login/              username + 6-digit passcode login
-components/             auth/landing, onboarding, chat, admin, shadcn-style primitives
-lib/                    crypto, IndexedDB, Supabase clients, data access, KLIPY
-supabase/migrations/    001 base · 002 admin/unsend · 003 username login · 004 push · 005 presence · 006 approval
-proxy.ts                Supabase SSR session refresh (Next 16 "middleware")
-```
+1. **Database boundary (RLS + approval gate):** Postgres Row Level Security scopes every table. New accounts are private and `pending` until @creator approves them; `is_approved_user()`, `is_conversation_member()`, and `is_god_admin()` keep policies non-recursive. Pending users can only read/update their own profile row.
+2. **Client-side E2EE (Web Crypto):** Each user has an RSA-OAEP identity keypair; the private key is wrapped with a PIN-derived AES key (PBKDF2). Each chat has an AES-GCM-256 room key wrapped per member. Message payloads are encrypted before insert. Supabase stores ciphertext, IVs, wrapped keys, and public keys only.
+3. **Secretive Mode:** `/markets` is a full Stocks decoy PWA. Entering via `scaatman` uses session-only state, keeps unwrapped keys in RAM, wipes on backgrounding, signs out locally, and preserves push subscriptions for disguised notifications.
+
+**What the server still sees:** Supabase/Postgres sees account identities, conversation membership, timestamps, unread/last-read state, ciphertext sizes, storage paths (including View Once objects), and push endpoints. It never sees message plaintext. Normal-mode push payloads contain sender/group display metadata and ciphertext (decrypted by the service worker); Secretive push payloads are fake stock alerts with no Scaat metadata. Like any browser E2EE app, a compromised endpoint could read plaintext, and a 6-digit PIN is brute-forceable offline if the wrapped key is stolen.
+
+## Contributing
+
+Read [`AGENTS.md`](AGENTS.md) before changing code, then see [`CONTRIBUTING.md`](CONTRIBUTING.md) for the branch/build/PR flow.
+
+## License
+
+[MIT](LICENSE) © 2026 Gautham (@friedavocadoes)
